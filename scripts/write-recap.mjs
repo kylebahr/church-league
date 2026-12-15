@@ -115,7 +115,7 @@ ${JSON.stringify(rec, null, 1)}
 Reply with JSON only: {"ok": true|false, "problems": ["..."]}`;
 
 let feedback = '';
-for (let attempt = 1; attempt <= 2; attempt++) {
+for (let attempt = 1; attempt <= 3; attempt++) {
   let rec;
   try { rec = jsonOf(ask(writerPrompt(feedback))); }
   catch (e) { console.log(`writer failed (${String(e.message).split('\n')[0]}) - template recap stays`); process.exit(0); }
@@ -132,4 +132,4 @@ for (let attempt = 1; attempt <= 2; attempt++) {
   feedback = [...hard, ...soft].map(p => `- ${p}`).join('\n');
   console.log(`attempt ${attempt} rejected:\n${feedback}`);
 }
-console.log('Two drafts rejected - template recap stays.');
+console.log('Three drafts rejected - template recap stays.');

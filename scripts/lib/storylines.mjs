@@ -61,6 +61,30 @@ export function buildFacts({ state, week, dataDir }) {
     winnerContext: week.winners.map(u => ({
       username: u, weeklyWinsBeforeThisWeek: weeklyWinsBefore(u), previousWinWeek: lastWinWeek(u),
     })),
+    // Season context for EVERY team, including this week, so "worst week of
+    // the year", "best since Week 6" or "N roto from the cut" can be backed by
+    // the sheet instead of guessed. (The first Week 14 draft was rejected for
+    // exactly that claim.)
+    seasonContext: week.rows.map(r => {
+      const hist = state.weeks.slice(0, idx + 1).filter(w => w.isRegular === week.isRegular || !week.isPlayoff)
+        .map(w => ({ week: w.week, points: w.rows.find(x => x.username === r.username)?.points })).filter(x => x.points != null);
+      const best = hist.reduce((a, b) => (b.points > a.points ? b : a), hist[0]);
+      const worst = hist.reduce((a, b) => (b.points < a.points ? b : a), hist[0]);
+      const s = standings.find(x => x.username === r.username);
+      const cutN = league.schedule.playoffTeams;
+      return {
+        username: r.username,
+        seasonBest: { points: f2(best.points), week: best.week },
+        seasonWorst: { points: f2(worst.points), week: worst.week },
+        thisWeekIsSeasonBest: best.week === week.week, thisWeekIsSeasonWorst: worst.week === week.week,
+        weeksPlayed: hist.length,
+        ...(week.isPlayoff ? {} : {
+          rank: s.rank, roto: s.roto,
+          rotoBehindLeader: standings[0].roto - s.roto,
+          rotoFromLastPlayoffSpot: s.roto - standings[cutN - 1].roto,
+        }),
+      };
+    }),
     biggestOverperformers: vsSelf.slice(0, 3).map(x => ({ ...x, points: f2(x.points), seasonAvgBefore: f2(x.seasonAvgBefore), delta: f2(x.delta) })),
     biggestUnderperformers: vsSelf.slice(-3).reverse().map(x => ({ ...x, points: f2(x.points), seasonAvgBefore: f2(x.seasonAvgBefore), delta: f2(x.delta) })),
     soloStarts: analysis.uniques.slice(0, 5).map(p => ({ player: p.player, fpts: p.fpts, onlyManager: p.username })),
