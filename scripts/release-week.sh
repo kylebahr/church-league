@@ -4,6 +4,8 @@
 #   scripts/release-week.sh             # put the held week on main: site deploys, league email goes out
 #   scripts/release-week.sh --discard   # throw the held week away (re-export and ingest again)
 #   scripts/release-week.sh --status    # what is waiting, if anything
+#   scripts/release-week.sh --site-only # publish the site, HOLD the league email;
+#                                       # check the live site, then scripts/send-standings.sh
 #
 # Releasing is the moment the league sees it: the push to main deploys the site
 # and deploy.yml sends the standings email to everyone, exactly as a normal
@@ -20,6 +22,8 @@ PENDING="$(cat .review-pending)"
 BR="$(sed -n 's/.* on \(review\/week-[0-9]*\),.*/\1/p' .review-pending)"
 [[ -n "$BR" ]] || { echo "Cannot read .review-pending: $PENDING" >&2; exit 1; }
 
+SITE_ONLY=0
+[[ "${1:-}" == "--site-only" ]] && { SITE_ONLY=1; shift; }
 case "${1:-release}" in
   --status)
     echo "Held: $PENDING"
@@ -54,6 +58,11 @@ for attempt in 1 2 3; do
       git cherry-pick "$c" >/dev/null
     fi
   done
+  # Site-only: a final empty commit tagged [no-email]. deploy.yml reads the
+  # pushed head commit's message and skips the standings email for it.
+  if [[ $SITE_ONLY -eq 1 ]] && ! git log --format=%s -1 | grep -q '\[no-email\]'; then
+    git commit -q --allow-empty -m "Publish $(sed 's/ on .*//' .review-pending) site, email held [no-email]"
+  fi
   if git push -q origin main; then pushed=1; break; fi
   echo "Push rejected (attempt $attempt), retrying."
   sleep 2
@@ -64,4 +73,8 @@ node scripts/build.mjs >/dev/null
 git branch -D "$BR" >/dev/null 2>&1 || true
 git push -q origin --delete "$BR" 2>/dev/null || true
 rm -f .review-pending
-echo "Released. The site is deploying and the standings email goes to the league in a couple of minutes."
+if [[ $SITE_ONLY -eq 1 ]]; then
+  echo "Site released; the league email is HELD. Check the live site in a minute or two, then: scripts/send-standings.sh"
+else
+  echo "Released. The site is deploying and the standings email goes to the league in a couple of minutes."
+fi
