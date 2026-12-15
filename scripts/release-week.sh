@@ -39,16 +39,21 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
   exit 1
 fi
 
-COMMIT="$(git rev-parse "$BR")"
 echo "Releasing: $PENDING"
 git checkout -q main
+git fetch -q origin main
+# Every commit on the review branch, oldest first: the week itself, plus any
+# review fixes (a written recap, a ruling) made while it was held.
+COMMITS="$(git rev-list --reverse "$(git merge-base origin/main "$BR")..$BR")"
 pushed=0
 for attempt in 1 2 3; do
   git pull --rebase -q origin main
-  # Already on main (a retry after a push that half-worked)? Do not apply twice.
-  if ! git log --format=%s origin/main -20 | grep -qx "$(git log --format=%s -1 "$COMMIT")"; then
-    git cherry-pick "$COMMIT" >/dev/null
-  fi
+  for c in $COMMITS; do
+    # Already on main (a retry after a push that half-worked)? Do not apply twice.
+    if ! git log --format=%s -30 | grep -qxF "$(git log --format=%s -1 "$c")"; then
+      git cherry-pick "$c" >/dev/null
+    fi
+  done
   if git push -q origin main; then pushed=1; break; fi
   echo "Push rejected (attempt $attempt), retrying."
   sleep 2

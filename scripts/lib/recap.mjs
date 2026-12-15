@@ -2,11 +2,28 @@
 // prose, so the site and the email never disagree. Phrasing is varied by week
 // number rather than randomness so rebuilds are stable.
 
+import path from 'node:path';
+import { readWritten } from './storylines.mjs';
+
+const DATA_DIR = path.resolve(import.meta.dirname, '../../data');
 const r2 = n => Math.round(n * 100) / 100;
 const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const pick = (arr, seed) => arr[seed % arr.length];
 
+/**
+ * The written recap for this week, if league.json says to use written recaps
+ * and one was saved and passed its checks. Otherwise null, and the template
+ * below is used - the template is always the fallback.
+ */
+export function writtenFor(state, week) {
+  if (state.league.recapStyle !== 'written') return null;
+  const rec = readWritten(DATA_DIR, state.season, week.week);
+  return rec && rec.checks === 'passed' && Array.isArray(rec.paragraphs) ? rec : null;
+}
+
 export function buildRecap({ state, week, analysis, ledger }) {
+  const written = writtenFor(state, week);
+  if (written) return written.paragraphs;
   const { standings, league, payouts } = state;
   const seed = week.week;
   const rows = week.rows;

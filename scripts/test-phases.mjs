@@ -127,6 +127,31 @@ console.log(`\nWeek ${PO_START} again - one no-show in each bracket`);
   check(data.state.warnings.some(w => w.includes('Championship low')), 'the commissioner warning names the bracket low');
 }
 
+console.log('\nWritten-recap checker');
+{
+  // The checker is what stands between a writer's mistake and 17 inboxes, so
+  // prove it rejects the classic mistakes and lets a clean draft through.
+  const { buildFacts, checkWritten } = await import(path.join(tmp, 'scripts/lib/storylines.mjs'));
+  const { computeSeason } = await import(path.join(tmp, 'scripts/lib/engine.mjs'));
+  const J = f => JSON.parse(fs.readFileSync(path.join(tmp, 'data', f), 'utf8'));
+  const st = computeSeason({ league: J('league.json'), overrides: J('overrides.json'), payouts: J('payouts.json'), dataDir: path.join(tmp, 'data') });
+  const wk = st.weeks.at(-1);
+  const facts = buildFacts({ state: st, week: wk, dataDir: path.join(tmp, 'data') });
+  const top = wk.rows[0];
+  const good = { headline: 'A test headline', roasted: [top.username], paragraphs: [
+    `<b>${top.username}</b> posted <b>${top.points.toFixed(2)}</b>.`, 'Second paragraph.', 'Third paragraph.'] };
+  check(!checkWritten(good, facts, league.members).length, 'a clean draft passes');
+  const bad = (label, mut) => {
+    const d = JSON.parse(JSON.stringify(good)); mut(d);
+    check(checkWritten(d, facts, league.members).length > 0, `rejects ${label}`);
+  };
+  bad('an invented score', d => { d.paragraphs[1] = 'Someone scored 987.65 this week.'; });
+  bad('a rounded score that is not in the data', d => { d.paragraphs[1] = `About ${Math.round(top.points) + 3} points.`; });
+  bad('markup other than <b> and cash spans', d => { d.paragraphs[1] = '<a href="x">click</a>'; });
+  bad('roasting someone not in the league', d => { d.roasted = ['nobody_here_123']; });
+  bad('too few paragraphs', d => { d.paragraphs = d.paragraphs.slice(0, 2); });
+}
+
 console.log('\nLock times');
 for (let w = 1; w <= PO_END; w++) {
   const L = lockForWeek(S, w);

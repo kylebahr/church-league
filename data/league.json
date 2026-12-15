@@ -2,6 +2,8 @@
   "leagueName": "Church League",
   "season": "2026",
   "seasonLabel": "2026-27 Season",
+  "recapStyle": "template",
+  "_recapStyle": "\"template\" = the fixed recap. \"written\" = use data/recaps/<season>-wNN.json when one exists and passed its checks (scripts/write-recap.mjs); the template is still used for any week without one.",
   "buyIn": 250,
   "commissioner": {
     "name": "Kyle Bahr",

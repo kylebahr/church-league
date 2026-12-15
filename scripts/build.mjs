@@ -8,7 +8,7 @@ import path from 'node:path';
 import { computeSeason } from './lib/engine.mjs';
 import { validatePayouts, buildLedger } from './lib/money.mjs';
 import { analyzeWeek, analyzeSeason } from './lib/dfs.mjs';
-import { buildRecap, recapHeadline } from './lib/recap.mjs';
+import { buildRecap, recapHeadline, writtenFor } from './lib/recap.mjs';
 import { rotoRace, barList } from './lib/chart.mjs';
 import {
   layout, hero, stat, stats, strip, panel, sheet, esc, money, moneyCell, num,
@@ -228,8 +228,9 @@ function pageIndex() {
   // "Full Week N Results" button moved into the hero.
   const margin = lastWeek.rows.length > 1
     ? (lastWeek.rows[0].points - lastWeek.rows[1].points).toFixed(1) : null;
+  const written = writtenFor(state, lastWeek);
   body.push(panel({
-    title: `Week ${lastWeek.week} Recap`,
+    title: written ? esc(written.headline) : `Week ${lastWeek.week} Recap`,
     tag: lastWeek.winners.length > 1
       ? `${lastWeek.winners.length}-way tie`
       : `${esc(lastWeek.winners[0])} by ${margin}`,

@@ -17,7 +17,7 @@ import path from 'node:path';
 import { computeSeason } from './lib/engine.mjs';
 import { validatePayouts, buildLedger } from './lib/money.mjs';
 import { analyzeWeek } from './lib/dfs.mjs';
-import { buildRecap, recapHeadline } from './lib/recap.mjs';
+import { buildRecap, recapHeadline, writtenFor } from './lib/recap.mjs';
 import { sendMail } from './lib/smtp.mjs';
 import { esc, money } from './lib/html.mjs';
 import { lockForWeek, untilPhrase, dayWord } from './lib/clock.mjs';
@@ -231,10 +231,7 @@ function standingsEmail() {
       <div style="color:${C.green};font-size:15px;font-weight:bold">${money(lastWeek.cashPerWinner)}${lastWeek.winners.length > 1 ? ' each' : ''}</div>
       <div style="margin-top:16px">${siteUrl ? button(siteUrl, 'See Full Standings') : `<span style="color:${C.dim};font-size:13px">Set SITE_URL to include the site link.</span>`}</div>
     `),
-    card(`${h(`Week ${lastWeek.week} Recap`)}
-      <div style="color:${C.body};font-size:14px;line-height:1.62">${recap.map(p =>
-        `<p style="margin:0 0 10px">${p.replace(/class="cash"/g, `style="color:${C.green};font-weight:bold"`).replace(/<b>/g, `<b style="color:${C.orange}">`)}</p>`).join('')}</div>
-    `),
+    recapCard(`Week ${lastWeek.week} Recap`, recap),
     card(`${h('Standings')}
       ${sheetTable(['#', 'Team', 'Roto', 'Pts For'], top.map(t => [
         `<b>${t.rank}</b>`,
@@ -272,7 +269,7 @@ function nextCard(extra = '') {
   `);
 }
 
-const recapCard = (title, recap) => card(`${h(title)}
+const recapCard = (title, recap) => card(`${h(writtenFor(state, lastWeek) ? esc(writtenFor(state, lastWeek).headline) : title)}
   <div style="color:${C.body};font-size:14px;line-height:1.62">${recap.map(p =>
     `<p style="margin:0 0 10px">${p.replace(/class="cash"/g, `style="color:${C.green};font-weight:bold"`).replace(/<b>/g, `<b style="color:${C.orange}">`)}</p>`).join('')}</div>`);
 

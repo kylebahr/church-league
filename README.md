@@ -118,6 +118,30 @@ email. **It runs on every deploy**, next to the engine check.
 bracket** (Championship low or Toilet Bowl low), not the whole league's. Free first offense and the
 $25 fine work the same as in the regular season, and a `league_low` ruling means the bracket low too.
 
+## Review mode and written recaps
+
+`touch .review-hold` and the next ingest (watcher included) is **held**: the week goes to a
+`review/week-N` branch, which deploys nothing and emails nobody, a `[TEST]` standings email goes to
+the commissioner only, and the site is built locally in `site/`. Then:
+
+```bash
+scripts/release-week.sh            # put it on main: site deploys, league email goes out
+scripts/release-week.sh --discard  # drop it; the league saw nothing
+```
+
+`rm .review-hold` to go back to fully automatic.
+
+**Written recaps.** Code builds a fact sheet for the week (`node scripts/write-recap.mjs facts`):
+results, each manager against their own average, solo starts, busts, the cut or the brackets,
+last season for callbacks, and who was roasted the last two weeks. Claude picks the one story and
+writes it in the voice set by `data/recap-style.md`. A checker then rejects any number that isn't in
+the fact sheet, any markup beyond `<b>` and cash spans, and anyone roasted who isn't a member; a
+second read flags tone. Two failed drafts, or no writer available, and the template recap goes out.
+Tables, standings and money are always code.
+
+`data/league.json` `"recapStyle"`: `"template"` (default) or `"written"`. The automatic writer uses
+the Claude CLI on this Mac (`claude -p`), so it has to be logged in.
+
 ## Lock times and reminders
 
 Each week is anchored to its own Thursday (`schedule.weekOneThursday` + 7 days per week), and

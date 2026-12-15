@@ -155,6 +155,14 @@ if [[ -n "$LINK" ]]; then
   echo "Recorded contest link for week $WEEK"
 fi
 
+# --- written recap ----------------------------------------------------------
+# Tried in review mode, or whenever league.json says "recapStyle": "written".
+# It never blocks the ingest: any failure leaves the template recap in place.
+STYLE=$(node -e "console.log(require('./data/league.json').recapStyle||'template')")
+if [[ $REVIEW -eq 1 || "$STYLE" == "written" ]]; then
+  node scripts/write-recap.mjs generate || echo "written recap skipped - template recap stays"
+fi
+
 # --- build ------------------------------------------------------------------
 node scripts/build.mjs
 
@@ -170,6 +178,7 @@ fi
 # local copy into this commit would overwrite the record of what has been sent
 # - which is the only thing stopping a reminder going out twice.
 git add "$DEST"
+[[ -d data/recaps ]] && git add data/recaps
 [[ -n "$LINK" ]] && git add data/contests.json
 if git diff --cached --quiet; then
   echo "Nothing changed, so nothing to commit."
