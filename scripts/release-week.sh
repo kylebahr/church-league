@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Releases a week that ingest.sh held for review (see "REVIEW MODE" in ingest.sh).
+#
+#   scripts/release-week.sh             # put the held week on main: site deploys, league email goes out
+#   scripts/release-week.sh --discard   # throw the held week away (re-export and ingest again)
+#   scripts/release-week.sh --status    # what is waiting, if anything
+#
+# Releasing is the moment the league sees it: the push to main deploys the site
+# and deploy.yml sends the standings email to everyone, exactly as a normal
+# ingest would have.
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [[ ! -f .review-pending ]]; then
+  echo "Nothing is held for review."
+  exit 0
+fi
+PENDING="$(cat .review-pending)"
+BR="$(sed -n 's/.* on \(review\/week-[0-9]*\),.*/\1/p' .review-pending)"
+[[ -n "$BR" ]] || { echo "Cannot read .review-pending: $PENDING" >&2; exit 1; }
+
+case "${1:-release}" in
+  --status)
+    echo "Held: $PENDING"
+    git log --oneline -1 "$BR" 2>/dev/null | sed 's/^/  commit: /' || true
+    exit 0 ;;
+  --discard)
+    git checkout -q main
+    git branch -D "$BR" 2>/dev/null || true
+    git push -q origin --delete "$BR" 2>/dev/null || true
+    rm -f .review-pending
+    echo "Discarded $BR. The league saw nothing. Re-ingest when ready."
+    exit 0 ;;
+esac
+
+if ! git diff --quiet || ! git diff --cached --quiet; then
+  echo "Uncommitted changes in tracked files - commit or stash them first." >&2
+  exit 1
+fi
+
+COMMIT="$(git rev-parse "$BR")"
+echo "Releasing: $PENDING"
+git checkout -q main
+pushed=0
+for attempt in 1 2 3; do
+  git pull --rebase -q origin main
+  # Already on main (a retry after a push that half-worked)? Do not apply twice.
+  if ! git log --format=%s origin/main -20 | grep -qx "$(git log --format=%s -1 "$COMMIT")"; then
+    git cherry-pick "$COMMIT" >/dev/null
+  fi
+  if git push -q origin main; then pushed=1; break; fi
+  echo "Push rejected (attempt $attempt), retrying."
+  sleep 2
+done
+[[ $pushed -eq 1 ]] || { echo "Could not push to main. The week is committed locally; run this again." >&2; exit 6; }
+
+node scripts/build.mjs >/dev/null
+git branch -D "$BR" >/dev/null 2>&1 || true
+git push -q origin --delete "$BR" 2>/dev/null || true
+rm -f .review-pending
+echo "Released. The site is deploying and the standings email goes to the league in a couple of minutes."

@@ -144,9 +144,15 @@ case $rc in
       mv "$CAND" "$WATCH/processed/$(basename "$CAND")" 2>/dev/null \
         && log "filed: processed/$(basename "$CAND")"
     fi
-    log "OK: ingested${week:+ week $week}"
-    notify "Week ${week:-?} ingested. Site is deploying and the league email is on its way."
+    if printf '%s' "$out" | grep -q '^REVIEW: held'; then
+      log "OK: week ${week:-?} held for review (branch only, test email to commissioner)"
+      notify "Week ${week:-?} is held for your review. Test email is on its way to you only."
+    else
+      log "OK: ingested${week:+ week $week}"
+      notify "Week ${week:-?} ingested. Site is deploying and the league email is on its way."
+    fi
     ;;
+  7) log "skipped: a week is already waiting for review" ;;
   3) log "skipped: week already ingested" ;;
   6) log "committed locally but push failed; will retry next run"
      notify "Week ingested but not yet pushed. Will retry automatically." ;;

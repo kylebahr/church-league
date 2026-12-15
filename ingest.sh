@@ -7,6 +7,14 @@
 #   ./ingest.sh --link https://...       # record this week's contest link
 #   ./ingest.sh --no-push                # build and commit locally, do not deploy
 #   ./ingest.sh --dry                    # show what would happen, change nothing
+#   ./ingest.sh --review                 # hold it: branch + test email to the commissioner only
+#
+# REVIEW MODE is also on whenever the file .review-hold exists in the repo
+# (touch .review-hold / rm .review-hold), so the unattended watcher respects it.
+# The week is committed to a review/week-N branch, which deploys nothing and
+# emails nobody; a test standings email goes to the commissioner alone, and the
+# site is built locally in site/. Nothing reaches the league until
+# scripts/release-week.sh puts that commit on main.
 #
 # It figures out the week number, copies the CSV into data/weeks/, rebuilds the
 # site, commits, and pushes. GitHub Actions deploys and the site is live in ~60s.
@@ -14,7 +22,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-CSV=""; WEEK=""; LINK=""; PUSH=1; DRY=0; UNATTENDED=0; NOEMAIL=0
+CSV=""; WEEK=""; LINK=""; PUSH=1; DRY=0; UNATTENDED=0; NOEMAIL=0; REVIEW=0; NOREVIEW=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --week)       WEEK="$2"; shift 2 ;;
@@ -23,6 +31,8 @@ while [[ $# -gt 0 ]]; do
     --dry)        DRY=1; shift ;;
     --unattended) UNATTENDED=1; shift ;;
     --no-email)   NOEMAIL=1; shift ;;
+    --review)     REVIEW=1; shift ;;
+    --no-review)  NOREVIEW=1; shift ;;
     -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*)        echo "unknown flag: $1" >&2; exit 1 ;;
     *)         CSV="$1"; shift ;;
@@ -30,6 +40,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 SEASON=$(node -e "console.log(require('./data/league.json').season)")
+[[ -f .review-hold && $NOREVIEW -eq 0 ]] && REVIEW=1
+if [[ -f .review-pending && $DRY -eq 0 ]]; then
+  echo "A week is already waiting for review: $(cat .review-pending)." >&2
+  echo "Release it (scripts/release-week.sh) or discard it (scripts/release-week.sh --discard) first." >&2
+  exit 7
+fi
 
 # --- find the CSV -----------------------------------------------------------
 if [[ -z "$CSV" ]]; then
@@ -110,6 +126,19 @@ if [[ $DRY -eq 1 ]]; then
   exit 0
 fi
 
+# Review mode works on its own branch cut from the latest main, so main - and
+# everything that fires off main - never sees the week until it is released.
+if [[ $REVIEW -eq 1 ]]; then
+  if ! git diff --quiet || ! git diff --cached --quiet; then
+    echo "Review mode needs a clean working tree (uncommitted changes in tracked files)." >&2
+    exit 1
+  fi
+  BRANCH_REVIEW="review/week-$WEEK"
+  git fetch -q origin main
+  git checkout -q -B "$BRANCH_REVIEW" origin/main
+  echo "REVIEW: working on $BRANCH_REVIEW - nothing goes to main or the league."
+fi
+
 cp "$CSV" "$DEST"
 echo "Copied -> $DEST"
 
@@ -151,6 +180,27 @@ git commit -q -m "Week $WEEK results$SUFFIX
 
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 echo "Committed week $WEEK"
+
+if [[ $REVIEW -eq 1 ]]; then
+  GH="${CL_GH:-$(command -v gh || echo /usr/local/bin/gh)}"
+  COMMISH=$(node -e "console.log(require('./data/league.json').commissioner.email)")
+  git push -q --force origin "$BRANCH_REVIEW"
+  echo "REVIEW: pushed $BRANCH_REVIEW (a branch: no deploy, no league email)"
+  # One standings email, to the commissioner only. --to skips the send log, so
+  # the real league send on release is not mistaken for a duplicate.
+  if "$GH" workflow run emails.yml --ref "$BRANCH_REVIEW" -f kind=standings -f to="$COMMISH" -f dry=false -f slot=manual; then
+    echo "REVIEW: test email requested for the commissioner only"
+  else
+    echo "REVIEW: could not request the test email - preview is in out/email-standings.html" >&2
+  fi
+  node scripts/email.mjs standings --dry >/dev/null 2>&1 || true
+  printf 'week %s on %s, held %s\n' "$WEEK" "$BRANCH_REVIEW" "$(date '+%a %b %d %H:%M')" > .review-pending
+  # Back to main so the watcher's unpushed-work check sees nothing to sync.
+  # site/ and out/ are gitignored, so the review build stays on disk.
+  git checkout -q main
+  echo "REVIEW: held. Look at site/ and the test email, then: scripts/release-week.sh"
+  exit 0
+fi
 
 if [[ $PUSH -eq 1 ]]; then
   BRANCH=$(git rev-parse --abbrev-ref HEAD)

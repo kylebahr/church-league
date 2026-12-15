@@ -619,7 +619,8 @@ const res = await sendMail({
   from: `${league.leagueName} (${league.commissioner.name}) <${user}>`,
   ...(only ? { to: [only] } : { to: [user], cc: recipients }),
   replyTo: league.commissioner.email,
-  subject, html,
+  // A single-address send is a test: say so in the subject.
+  subject: only ? `[TEST] ${subject}` : subject, html,
 });
 console.log(`\nSent to ${res.accepted} address(es) from ${user}.`);
 
