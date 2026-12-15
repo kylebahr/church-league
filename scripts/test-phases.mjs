@@ -101,6 +101,32 @@ for (let w = PO_START; w <= PO_END; w++) {
   }
 }
 
+console.log(`\nWeek ${PO_START} again - one no-show in each bracket`);
+{
+  // Ruling 2026-12-14: a playoff no-show takes the low of THEIR bracket.
+  const data0 = JSON.parse(read('site/data.json'));
+  const champ = data0.state.playoffPool.at(-1), toilet = data0.state.toiletPool.at(-1);
+  const f = path.join(weeksDir, `${league.season}-w${String(PO_START).padStart(2, '0')}.csv`);
+  const lines = fs.readFileSync(f, 'utf8').split('\n');
+  // Blank the entry half of the row (DK puts the player table on the same
+  // lines), which is exactly how a no-show looks: absent from the entries.
+  const drop = u => {
+    const i = lines.findIndex(l => l.split(',')[2]?.toLowerCase() === u.toLowerCase());
+    if (i >= 0) lines[i] = lines[i].replace(/^([^,]*,){6}/, ',,,,,,');
+    return i >= 0;
+  };
+  check(drop(champ) && drop(toilet), `removed ${champ} (Championship) and ${toilet} (Toilet Bowl) from the export`);
+  fs.writeFileSync(f, lines.join('\n'));
+  run('scripts/build.mjs');
+  const data = JSON.parse(read('site/data.json'));
+  const rows = data.state.weeks.find(x => x.week === PO_START).rows;
+  const lowOf = b => Math.min(...rows.filter(r => r.bracket === b && r.entered).map(r => r.points));
+  const c = rows.find(r => r.username === champ), t = rows.find(r => r.username === toilet);
+  check(c.points === lowOf('playoffs') && c.lowLabel === 'Championship low', `${champ} gets the Championship low ${lowOf('playoffs')} (got ${c.points}, ${c.lowLabel})`);
+  check(t.points === lowOf('toilet') && t.lowLabel === 'Toilet Bowl low', `${toilet} gets the Toilet Bowl low ${lowOf('toilet')} (got ${t.points}, ${t.lowLabel})`);
+  check(data.state.warnings.some(w => w.includes('Championship low')), 'the commissioner warning names the bracket low');
+}
+
 console.log('\nLock times');
 for (let w = 1; w <= PO_END; w++) {
   const L = lockForWeek(S, w);

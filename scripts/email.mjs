@@ -327,7 +327,8 @@ function seasonFinalEmail() {
       </div>`),
     card(`${h(`The Brackets &middot; Weeks ${ps}&ndash;${pe}`)}
       <div style="color:${C.body};font-size:14px;line-height:1.6;margin-bottom:14px">
-        Same weekly DraftKings contest, same lineup rules, same penalty for a missed lineup. What changes is the scoring:
+        Same weekly DraftKings contest, same lineup rules. A missed lineup now takes the lowest score
+        <b style="color:${C.text}">in your own bracket</b>, not the whole league's. What changes is the scoring:
         every total resets to zero, and each week roto is ranked <b style="color:${C.text}">inside your bracket only</b> &mdash;
         the Championship's best score gets ${B.playoffs.length} down to 1, the Toilet Bowl's gets ${B.toilet.length} down to 1.
         Most roto points over the four weeks wins. No weekly high-score prize in the playoffs.
@@ -452,7 +453,7 @@ function reminderEmail() {
       <div style="color:${C.body};font-size:14px;line-height:1.6;margin-bottom:16px">
         ${u.line}
         You cannot submit after that, even if none of your players are in the opening game.
-        Miss it and you take the league's lowest score for the week &mdash; or ${money(league.penalty.subsequentFine)} out of pocket
+        Miss it and you take ${isPO ? 'your bracket&rsquo;s' : 'the league&rsquo;s'} lowest score for the week &mdash; or ${money(league.penalty.subsequentFine)} out of pocket
         if it is not your first offense.
         ${haveSpecificLink ? '' : `<br><br><span style="color:${C.dim};font-size:12.5px">This links to the league page; the Week ${nextWeek} contest is at the top.</span>`}
       </div>

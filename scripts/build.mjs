@@ -540,7 +540,7 @@ function statusPill(r, w) {
   switch (r.status) {
     case 'late_free': return `<span class="pill pill-late">Late &mdash; free pass #${r.offenseNo}</span>`;
     case 'late_paid': return `<span class="pill pill-late">Late &mdash; paid ${money(r.fine)}</span>`;
-    case 'league_low': return `<span class="pill pill-miss">No lineup &mdash; league low</span>`;
+    case 'league_low': return `<span class="pill pill-miss">No lineup &mdash; ${esc(r.lowLabel || 'league low')}</span>`;
     case 'missed_first': return `<span class="pill pill-flag">No lineup &mdash; needs ruling</span>`;
     case 'manual': return `<span class="pill pill-late">Manual</span>`;
     default: return '<span style="color:var(--sheet-dim)">&mdash;</span>';

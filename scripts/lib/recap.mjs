@@ -69,7 +69,7 @@ export function buildRecap({ state, week, analysis, ledger }) {
     const bits = missed.map(r => {
       if (r.status === 'late_free') return `${r.username} (offense #${r.offenseNo}, free pass used)`;
       if (r.status === 'late_paid') return `${r.username} (offense #${r.offenseNo}, paid the ${money(league.penalty.subsequentFine)})`;
-      return `${r.username} (offense #${r.offenseNo}, took the league low of ${week.leagueLow})`;
+      return `${r.username} (offense #${r.offenseNo}, took the ${r.lowLabel || 'league low'} of ${r.points})`;
     });
     P.push(`No lineup submitted: <b>${bits.join(', ')}</b>. Every degenerate finds a way to get their bets in on time.`);
   }

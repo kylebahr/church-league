@@ -58,6 +58,7 @@ export function computeSeason({ league, overrides, payouts, dataDir }) {
   const warnings = [];
   const offenseCount = new Map(members.map(m => [m.username, 0]));
   const weeks = [];
+  let bracketOf = null;   // username -> 'playoffs' | 'toilet', once the regular season is in
 
   for (const { week, file, name } of files) {
     const raw = parseContestStandings(fs.readFileSync(file, 'utf8'));
@@ -83,6 +84,28 @@ export function computeSeason({ league, overrides, payouts, dataDir }) {
     const submitted = [...entryByUser.values()].map(e => e.points).filter(p => p !== null);
     const leagueLow = submitted.length ? Math.min(...submitted) : 0;
 
+    // Commissioner ruling, 2026-12-14: in Weeks 15-18 a missed lineup takes the
+    // low of the team's OWN bracket, not the whole league's. Brackets come from
+    // the final regular-season standings, which are complete by the time a
+    // playoff week is read (files are processed in week order).
+    const isPO = week >= poStart && week <= poEnd;
+    if (isPO && !bracketOf) {
+      const reg = weeks.filter(w => w.isRegular);
+      if (reg.length >= regEnd - regStart + 1) {
+        bracketOf = new Map(buildStandings(members, reg).map((s, i) =>
+          [s.username, i < league.schedule.playoffTeams ? 'playoffs' : 'toilet']));
+      }
+    }
+    const lowFor = username => {
+      if (!isPO || !bracketOf) return { low: leagueLow, label: 'league low' };
+      const b = bracketOf.get(username);
+      const sc = [...entryByUser].filter(([u, e]) => bracketOf.get(u) === b && e.points !== null).map(([, e]) => e.points);
+      return {
+        low: sc.length ? Math.min(...sc) : leagueLow,
+        label: sc.length ? (b === 'playoffs' ? 'Championship low' : 'Toilet Bowl low') : 'league low',
+      };
+    };
+
     // Resolve every roster member's official score for the week.
     const rows = [];
     for (const m of members) {
@@ -102,7 +125,7 @@ export function computeSeason({ league, overrides, payouts, dataDir }) {
             points = req(ov, week, m, 'fine_paid'); status = 'late_paid';
             fine = league.penalty.subsequentFine; break;
           case 'league_low':
-            points = leagueLow; status = 'league_low'; break;
+            points = lowFor(m.username).low; status = 'league_low'; break;
           case 'score':
             points = req(ov, week, m, 'score'); status = 'manual'; break;
           default:
@@ -111,19 +134,22 @@ export function computeSeason({ league, overrides, payouts, dataDir }) {
       } else if (entered) {
         points = entry.points; status = 'ok';
       } else {
-        // No lineup, no ruling. Default to the league low and flag it for the commissioner.
-        points = leagueLow;
+        // No lineup, no ruling. Default to the low (the league's, or the
+        // bracket's in the playoffs) and flag it for the commissioner.
+        const { low, label } = lowFor(m.username);
+        points = low;
         status = offenseNo === 1 ? 'missed_first' : 'league_low';
         warnings.push(
           offenseNo === 1
-            ? `Week ${week}: ${m.username} submitted no lineup (offense #1 - entitled to a free late lineup). Defaulted to league low ${r2(leagueLow)}. Add a "late_lineup" ruling in data/overrides.json to credit their real score.`
-            : `Week ${week}: ${m.username} submitted no lineup (offense #${offenseNo}). League low ${r2(leagueLow)} applied. If they paid the $${league.penalty.subsequentFine}, add a "fine_paid" ruling in data/overrides.json.`
+            ? `Week ${week}: ${m.username} submitted no lineup (offense #1 - entitled to a free late lineup). Defaulted to the ${label} ${r2(low)}. Add a "late_lineup" ruling in data/overrides.json to credit their real score.`
+            : `Week ${week}: ${m.username} submitted no lineup (offense #${offenseNo}). The ${label} ${r2(low)} applied. If they paid the $${league.penalty.subsequentFine}, add a "fine_paid" ruling in data/overrides.json.`
         );
       }
 
       rows.push({
         username: m.username, name: m.name || '',
         points: r2(points), entered, status, offenseNo, fine, note,
+        lowLabel: entered ? null : lowFor(m.username).label,
         lineup: entry ? entry.lineup : [],
         dkRank: entry ? entry.rank : null,
       });

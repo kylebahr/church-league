@@ -114,8 +114,9 @@ Nothing to do by hand. The build reads the phase from what has been ingested:
 regular-season leftover ("$0", "playoff cut sits", "last playoff spot"…) reaches a playoff page or
 email. **It runs on every deploy**, next to the engine check.
 
-Open question, not decided in code: a missed lineup in the playoffs takes the **whole league's** low
-score, same as the regular season. If it should be the bracket's low, that is a one-line change.
+**Missed lineups in the playoffs** (ruled 2026-12-14): a no-show takes the low score of **their own
+bracket** (Championship low or Toilet Bowl low), not the whole league's. Free first offense and the
+$25 fine work the same as in the regular season, and a `league_low` ruling means the bracket low too.
 
 ## Lock times and reminders
 
