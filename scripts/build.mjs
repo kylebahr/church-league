@@ -10,6 +10,8 @@ import { validatePayouts, buildLedger } from './lib/money.mjs';
 import { analyzeWeek, analyzeSeason } from './lib/dfs.mjs';
 import { buildRecap, recapHeadline, writtenFor } from './lib/recap.mjs';
 import { rotoRace, barList } from './lib/chart.mjs';
+import { contestPlan } from './lib/contests.mjs';
+import { lockForWeek } from './lib/clock.mjs';
 import {
   layout, hero, stat, stats, strip, panel, sheet, esc, money, moneyCell, num,
   movementCell, whoami, empty, perfMark,
@@ -25,6 +27,7 @@ const J = p => JSON.parse(fs.readFileSync(path.join(DATA, p), 'utf8'));
 const league = J('league.json');
 const payouts = J('payouts.json');
 const overrides = J('overrides.json');
+const contests = fs.existsSync(path.join(DATA, 'contests.json')) ? J('contests.json') : {};
 
 validatePayouts(payouts, league);
 const state = computeSeason({ league, overrides, payouts, dataDir: DATA });
@@ -46,6 +49,9 @@ const nameOf = u => league.members.find(m => m.username === u)?.name || '';
 const wkFile = w => `week-${String(w).padStart(2, '0')}.html`;
 const write = (f, html) => fs.writeFileSync(path.join(OUT, f), html);
 const cutN = league.schedule.playoffTeams;
+// Which contest(s) next week uses: one for everyone, or one per playoff bracket.
+const PLAN = state.nextWeek ? contestPlan({ league, contests, state, week: state.nextWeek }) : null;
+const enterHref = s => esc(s.url);
 
 /* ------------------------------------------------------------------ banners */
 
@@ -125,6 +131,30 @@ const STATUS_PILL = {
   out: '<span class="pill pill-tb">&mdash;</span>',
 };
 
+/** "Find your name, enter that contest" - the most important thing on the page in a split week. */
+function contestPanel() {
+  const accent = { playoffs: 'var(--green)', toilet: 'var(--orange)' };
+  const side = s => `<div style="border-left:6px solid ${accent[s.key]};padding:4px 0 4px 16px">
+      <div style="font:800 11px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:${accent[s.key]}">${s.label} &middot; ${s.teams.length} teams</div>
+      <p style="margin:10px 0 12px;line-height:1.9;font-size:14px">${s.teams.map(u => `<b data-team="${esc(u)}">${esc(u)}</b>`).join(' &middot; ')}</p>
+      <div style="font-size:12px;color:var(--text-faint)">Your contest is called</div>
+      <div style="font-size:16px;font-weight:800;margin:2px 0 14px">${esc(s.name || `the ${s.label} contest`)}</div>
+      <a class="btn btn-primary" href="${enterHref(s)}" target="_blank" rel="noopener">${s.haveLink ? `Enter the ${s.label} contest` : 'Open the league lobby'}</a>
+    </div>`;
+  const lock = lockLine();
+  return `<div id="your-contest">${panel({
+    title: `Week ${state.nextWeek}: find your name, enter only that contest`,
+    note: `each bracket has its own DraftKings contest${lock ? ` &middot; ${lock}` : ''}`,
+    body: `<div class="grid-2" style="gap:26px">${side(PLAN.playoffs)}${side(PLAN.toilet)}</div>
+      ${PLAN.avoid.length ? `<div class="callout warn" style="margin:18px 0 0"><h3>Do not enter ${PLAN.avoid.map(a => `&ldquo;${esc(a)}&rdquo;`).join(' or ')}</h3>
+        <p style="margin:0">It is not part of the playoffs. A lineup there is scored as a missed lineup.</p></div>` : ''}`,
+  })}</div>`;
+}
+function lockLine() {
+  const L = lockForWeek(league.schedule, state.nextWeek);
+  return L?.label ? `locks ${esc(L.label)}` : '';
+}
+
 /** Both brackets, side by side. Before Week 15 they are the seedings at 0-0. */
 function bracketPanels() {
   const B = state.brackets;
@@ -189,9 +219,11 @@ function pageIndex() {
       ],
     }),
     buttons: [
-      state.nextWeek
-        ? `<a class="btn btn-primary" href="${esc(league.links.leagueHome)}" target="_blank" rel="noopener">Enter Week ${state.nextWeek} Contest</a>`
-        : `<a class="btn btn-primary" href="money.html">Final Payouts</a>`,
+      !state.nextWeek
+        ? `<a class="btn btn-primary" href="money.html">Final Payouts</a>`
+        : PLAN?.split
+          ? `<a class="btn btn-primary" href="#your-contest">Which Week ${state.nextWeek} contest is mine?</a>`
+          : `<a class="btn btn-primary" href="${esc(PLAN?.url || league.links.leagueHome)}" target="_blank" rel="noopener">Enter Week ${state.nextWeek} Contest</a>`,
       state.lastWeek
         ? `<a class="btn btn-ghost" href="${wkFile(state.lastWeek)}">Full Week ${state.lastWeek} Results</a>`
         : `<a class="btn btn-ghost" href="money.html">See the Money</a>`,
@@ -218,6 +250,9 @@ function pageIndex() {
     stat({ k: 'Best possible', v: num(lastAnalysis.best.total), tone: 'orange',
            m: `${num(lastAnalysis.best.total - lastWeek.leagueHigh)} left in the bin` }),
   ]));
+
+  // Split playoff week: say which contest each team enters before anything else.
+  if (PLAN?.split) body.push(contestPanel());
 
   // Once the regular season is final the brackets ARE the league, so they lead.
   if (state.brackets) body.push(bracketPanels());

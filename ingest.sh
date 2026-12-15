@@ -8,6 +8,7 @@
 #   ./ingest.sh --no-push                # build and commit locally, do not deploy
 #   ./ingest.sh --dry                    # show what would happen, change nothing
 #   ./ingest.sh --review                 # hold it: branch + test email to the commissioner only
+#   ./ingest.sh champ.csv toilet.csv     # a playoff week: one export per bracket contest, merged
 #
 # REVIEW MODE is also on whenever the file .review-hold exists in the repo
 # (touch .review-hold / rm .review-hold), so the unattended watcher respects it.
@@ -22,7 +23,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-CSV=""; WEEK=""; LINK=""; PUSH=1; DRY=0; UNATTENDED=0; NOEMAIL=0; REVIEW=0; NOREVIEW=0
+CSV=""; CSV2=""; WEEK=""; LINK=""; PUSH=1; DRY=0; UNATTENDED=0; NOEMAIL=0; REVIEW=0; NOREVIEW=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --week)       WEEK="$2"; shift 2 ;;
@@ -35,7 +36,7 @@ while [[ $# -gt 0 ]]; do
     --no-review)  NOREVIEW=1; shift ;;
     -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*)        echo "unknown flag: $1" >&2; exit 1 ;;
-    *)         CSV="$1"; shift ;;
+    *)         if [[ -z "$CSV" ]]; then CSV="$1"; else CSV2="$1"; fi; shift ;;
   esac
 done
 
@@ -59,6 +60,22 @@ if [[ -z "$CSV" ]]; then
   echo "Using newest export: $CSV"
 fi
 [[ -f "$CSV" ]] || { echo "No such file: $CSV" >&2; exit 1; }
+
+# --- a playoff week arrives as two exports: merge them into one week --------
+# Each bracket has its own DK contest so it sees its own leaderboard. Scoring
+# does not care: scripts/merge-week.mjs builds one DK-format file, ownership
+# recomputed over all 17, wrong-contest and double entries resolved and noted.
+MERGE_NOTES=""; RAW1=""; RAW2=""
+if [[ -n "$CSV2" ]]; then
+  [[ -f "$CSV2" ]] || { echo "No such file: $CSV2" >&2; exit 1; }
+  RAW1="$CSV"; RAW2="$CSV2"
+  MERGED="$(mktemp -t cl-merged).csv"
+  echo "Merging two bracket exports:"
+  MOUT="$(node scripts/merge-week.mjs "$MERGED" "$CSV" "$CSV2")" || { echo "Merge failed." >&2; exit 1; }
+  printf '%s\n' "$MOUT"
+  MERGE_NOTES="$(printf '%s\n' "$MOUT" | grep '^NOTE:' || true)"
+  CSV="$MERGED"
+fi
 
 # --- sanity-check it before it touches the repo ------------------------------
 node -e "
@@ -178,6 +195,13 @@ fi
 # local copy into this commit would overwrite the record of what has been sent
 # - which is the only thing stopping a reminder going out twice.
 git add "$DEST"
+if [[ -n "$RAW1" ]]; then
+  # Keep both untouched DK exports too - the permanent record stays verbatim.
+  mkdir -p data/weeks/raw
+  cp "$RAW1" "$(printf 'data/weeks/raw/%s-w%02d-a.csv' "$SEASON" "$WEEK")"
+  cp "$RAW2" "$(printf 'data/weeks/raw/%s-w%02d-b.csv' "$SEASON" "$WEEK")"
+  git add data/weeks/raw
+fi
 [[ -d data/recaps ]] && git add data/recaps
 [[ -n "$LINK" ]] && git add data/contests.json
 if git diff --cached --quiet; then
@@ -186,7 +210,9 @@ if git diff --cached --quiet; then
 fi
 SUFFIX=""; [[ $NOEMAIL -eq 1 ]] && SUFFIX=" [no-email]"
 git commit -q -m "Week $WEEK results$SUFFIX
-
+${MERGE_NOTES:+
+$MERGE_NOTES
+}
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 echo "Committed week $WEEK"
 

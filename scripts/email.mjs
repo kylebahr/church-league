@@ -21,6 +21,7 @@ import { buildRecap, recapHeadline, writtenFor } from './lib/recap.mjs';
 import { sendMail } from './lib/smtp.mjs';
 import { esc, money } from './lib/html.mjs';
 import { lockForWeek, untilPhrase, dayWord } from './lib/clock.mjs';
+import { contestPlan } from './lib/contests.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA = path.join(ROOT, 'data');
@@ -50,9 +51,10 @@ const siteUrl = (process.env.SITE_URL || league.links.site || '').replace(/\/$/,
 const lastWeek = state.weeks[state.weeks.length - 1] || null;
 const nextWeek = state.nextWeek;
 
-const seasonContests = contests[String(league.season)] || {};
-const contestLink = (nextWeek && seasonContests[String(nextWeek)]) || league.links.leagueHome;
-const haveSpecificLink = !!(nextWeek && seasonContests[String(nextWeek)]);
+// Which contest(s) next week uses - one for everyone, or one per playoff bracket.
+const PLAN = nextWeek ? contestPlan({ league, contests, state, week: nextWeek }) : null;
+const contestLink = PLAN && !PLAN.split ? PLAN.url : league.links.leagueHome;
+const haveSpecificLink = !!(PLAN && !PLAN.split && PLAN.haveLink);
 
 /* ----------------------------------------------------------------- styling */
 /**
@@ -258,14 +260,41 @@ const lockSentence = () => !NEXT_LOCK ? 'Lineups lock at the first kickoff.'
   : NEXT_LOCK.unknown ? `The Week ${nextWeek} lock time is not confirmed yet &mdash; there is no Thursday game, so watch for the reminder.`
   : `Lineups lock <b style="color:${C.text}">${esc(NEXT_LOCK.label)}</b>.`;
 
+/**
+ * The "which contest do I enter" block. In a split playoff week it is the most
+ * important thing in the email: every team is listed under its own contest,
+ * by the contest's exact DraftKings name, with its own button.
+ */
+function contestBlock() {
+  if (!PLAN) return '';
+  if (!PLAN.split) {
+    return `${haveSpecificLink ? '' : `<div style="color:${C.dim};font-size:12.5px;margin:0 0 12px">This links to the league page &mdash; the Week ${nextWeek} contest is at the top.</div>`}
+      ${button(contestLink, `Enter Week ${nextWeek}`)}`;
+  }
+  const accent = { playoffs: '#2e9d1d', toilet: '#e0611a' };
+  const side = s => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.sheet};border-radius:8px;border-left:6px solid ${accent[s.key]};margin:0 0 12px">
+    <tr><td style="padding:14px 14px 16px;font-family:${FONT}">
+      <div style="color:${accent[s.key]};font-size:11px;font-weight:bold;letter-spacing:.1em;text-transform:uppercase">${s.label} &middot; ${s.teams.length} teams</div>
+      <div style="color:${C.sheetTx};font-size:14px;line-height:1.75;margin:6px 0 10px"><b>${s.teams.map(esc).join('</b> &middot; <b>')}</b></div>
+      <div style="color:#5e666e;font-size:12.5px;margin:0 0 4px">Your contest is called</div>
+      <div style="color:${C.sheetTx};font-size:15px;font-weight:bold;margin:0 0 12px">${esc(s.name || `the ${s.label} contest`)}</div>
+      ${button(s.url, s.haveLink ? `Enter the ${s.label} contest` : 'Open the league lobby')}
+    </td></tr></table>`;
+  return `<div style="color:${C.text};font-size:16px;font-weight:bold;margin:0 0 6px">Find your name. Enter only that contest.</div>
+    <div style="color:${C.body};font-size:13.5px;line-height:1.55;margin:0 0 12px">
+      Each bracket has its own DraftKings contest now, so the leaderboard shows only the teams you are playing.
+      ${PLAN.avoid.length ? `<br><b style="color:${C.orange}">Do not enter ${PLAN.avoid.map(a => `&ldquo;${esc(a)}&rdquo;`).join(' or ')}.</b> It is not part of the playoffs, and a lineup there is scored as a missed lineup.` : ''}
+    </div>
+    ${side(PLAN.playoffs)}${side(PLAN.toilet)}`;
+}
+
 function nextCard(extra = '') {
   if (!nextWeek) return '';
   return card(`${h(`Week ${nextWeek} is next`)}
     <div style="color:${C.body};font-size:14px;line-height:1.6;margin-bottom:14px">
       ${lockSentence()} You cannot enter after that, so do it now. ${extra}
-      ${haveSpecificLink ? '' : `<br><span style="color:${C.dim};font-size:12.5px">This links to the league page &mdash; the Week ${nextWeek} contest link goes here once it exists.</span>`}
     </div>
-    ${button(contestLink, `Enter Week ${nextWeek}`)}
+    ${contestBlock()}
   `);
 }
 
@@ -324,8 +353,11 @@ function seasonFinalEmail() {
       </div>`),
     card(`${h(`The Brackets &middot; Weeks ${ps}&ndash;${pe}`)}
       <div style="color:${C.body};font-size:14px;line-height:1.6;margin-bottom:14px">
-        Same weekly DraftKings contest, same lineup rules. A missed lineup now takes the lowest score
-        <b style="color:${C.text}">in your own bracket</b>, not the whole league's. What changes is the scoring:
+        ${league.schedule.playoffContests === 'split'
+          ? `<b style="color:${C.text}">Each bracket gets its own DraftKings contest every week</b>, so you only see the teams you are playing &mdash; the exact contest to enter is in the Week ${ps} box below.`
+          : 'Same weekly DraftKings contest.'}
+        Same lineup rules. A missed lineup now takes the lowest score
+        <b style="color:${C.text}">in your own bracket</b>, not the whole league's. The scoring:
         every total resets to zero, and each week roto is ranked <b style="color:${C.text}">inside your bracket only</b> &mdash;
         the Championship's best score gets ${B.playoffs.length} down to 1, the Toilet Bowl's gets ${B.toilet.length} down to 1.
         Most roto points over the four weeks wins. No weekly high-score prize in the playoffs.
@@ -452,9 +484,8 @@ function reminderEmail() {
         You cannot submit after that, even if none of your players are in the opening game.
         Miss it and you take ${isPO ? 'your bracket&rsquo;s' : 'the league&rsquo;s'} lowest score for the week &mdash; or ${money(league.penalty.subsequentFine)} out of pocket
         if it is not your first offense.
-        ${haveSpecificLink ? '' : `<br><br><span style="color:${C.dim};font-size:12.5px">This links to the league page; the Week ${nextWeek} contest is at the top.</span>`}
       </div>
-      ${button(contestLink, `Enter Week ${nextWeek}`)}
+      ${contestBlock()}
     `),
     isPO && B ? card(`${h(state.playoffWeeksPlayed ? 'Championship Bracket' : 'The Championship Bracket starts now')}
       ${sheetTable(['#', 'Team', 'Roto'], B.playoffs.map(t => [
@@ -476,7 +507,7 @@ function reminderEmail() {
   ].join('');
 
   return {
-    subject: u.subject,
+    subject: PLAN?.split ? `${u.subject} - enter YOUR bracket's contest` : u.subject,
     html: shell(`Week ${nextWeek} reminder`, inner),
   };
 }

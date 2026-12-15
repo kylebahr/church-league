@@ -118,6 +118,24 @@ email. **It runs on every deploy**, next to the engine check.
 bracket** (Championship low or Toilet Bowl low), not the whole league's. Free first offense and the
 $25 fine work the same as in the regular season, and a `league_low` ruling means the bracket low too.
 
+## Playoff weeks: one contest per bracket
+
+`schedule.playoffContests: "split"` - each bracket has its own DraftKings contest, so each sees only
+its own leaderboard. Each week, put both in `data/contests.json`:
+
+```jsonc
+"16": { "playoffs": { "url": "https://www.draftkings.com/draft/contest/…", "name": "Championship Bracket by Annihilus #2" },
+        "toilet":   { "url": "https://www.draftkings.com/draft/contest/…", "name": "Toilet Bowl Bracket by Annihilus #2" },
+        "avoid":    ["Regular Season by Annihilus #16"] }
+```
+
+`name` must match DraftKings exactly - the site and every email print it next to the list of teams
+that should enter it. Monday: export **both** contests into `inbox/`. The watcher waits for the
+second file, then `scripts/merge-week.mjs` merges them into one week (ownership recomputed over all
+17; a team in the wrong contest is still scored in its real bracket; a double entry keeps the
+team's own bracket) and notes anything odd in the commit and log. Both raw exports are kept in
+`data/weeks/raw/`. By hand: `./ingest.sh champ.csv toilet.csv`.
+
 ## Review mode and written recaps
 
 `touch .review-hold` and the next ingest (watcher included) is **held**: the week goes to a

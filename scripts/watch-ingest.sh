@@ -100,6 +100,37 @@ for f in data/weeks/*.csv; do
   fi
 done
 
+# --- 3b. a split-contest playoff week needs BOTH exports ----------------------
+# Each bracket has its own DK contest, so the week arrives as two files. Wait
+# for the second one rather than scoring half the league.
+CAND2=""
+SPLIT="$("${CL_NODE:-node}" -e "
+  const fs=require('fs');const L=require('./data/league.json');
+  const s=L.season, [ps,pe]=L.schedule.playoffWeeks;
+  const have=new Set((fs.existsSync('data/weeks')?fs.readdirSync('data/weeks'):[]).map(f=>{const m=f.match(new RegExp('^'+s+'-w(\\\\d+)\\\\.csv$'));return m?+m[1]:null}).filter(Boolean));
+  let n=null; for(let w=1;w<=pe;w++) if(!have.has(w)){n=w;break}
+  console.log(n&&n>=ps&&L.schedule.playoffContests==='split'?n:'');
+" 2>/dev/null || true)"
+if [[ -n "$SPLIT" ]]; then
+  for f in $(ls -t "$WATCH"/contest-standings-*.csv 2>/dev/null); do
+    [[ "$f" == "$CAND" ]] && continue
+    [[ -n "$(find "$f" -mmin -720 2>/dev/null)" ]] || continue
+    fsha="$(shasum -a 256 "$f" | awk '{print $1}')"
+    [[ "$fsha" == "$sha" ]] && continue
+    CAND2="$f"; break
+  done
+  if [[ -z "$CAND2" ]]; then
+    if [[ ! -f "$WATCH/.waiting-$SPLIT" ]]; then
+      touch "$WATCH/.waiting-$SPLIT"
+      log "week $SPLIT: got one bracket export ($(basename "$CAND")), waiting for the other"
+      notify "Got one Week $SPLIT export. Export the other bracket's contest too."
+    fi
+    exit 0
+  fi
+  rm -f "$WATCH/.waiting-$SPLIT"
+  log "week $SPLIT: both bracket exports present: $(basename "$CAND") + $(basename "$CAND2")"
+fi
+
 log "new export detected: $(basename "$CAND") ($cur bytes)"
 
 # --- 4. find a USABLE node --------------------------------------------------
@@ -132,7 +163,7 @@ fi
 export PATH="$(dirname "$NODE"):$PATH"
 log "using node $("$NODE" -v) at $NODE"
 
-out="$(./ingest.sh --unattended "$CAND" 2>&1)"
+out="$(./ingest.sh --unattended "$CAND" ${CAND2:+"$CAND2"} 2>&1)"
 rc=$?
 printf '%s\n' "$out" >> "$LOG"
 
@@ -143,6 +174,14 @@ case $rc in
     if mkdir -p "$WATCH/processed" 2>/dev/null; then
       mv "$CAND" "$WATCH/processed/$(basename "$CAND")" 2>/dev/null \
         && log "filed: processed/$(basename "$CAND")"
+      if [[ -n "$CAND2" ]]; then
+        mv "$CAND2" "$WATCH/processed/$(basename "$CAND2")" 2>/dev/null \
+          && log "filed: processed/$(basename "$CAND2")"
+      fi
+    fi
+    printf '%s\n' "$out" | grep '^NOTE:' | while IFS= read -r n; do log "$n"; done
+    if printf '%s' "$out" | grep -q '^NOTE:'; then
+      notify "Week ${week:-?}: someone entered the wrong bracket's contest or both. See the log."
     fi
     if printf '%s' "$out" | grep -q '^REVIEW: held'; then
       log "OK: week ${week:-?} held for review (branch only, test email to commissioner)"

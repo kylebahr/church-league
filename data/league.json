@@ -25,6 +25,8 @@
     ],
     "playoffTeams": 7,
     "toiletBowlTeams": 10,
+    "playoffContests": "split",
+    "_playoffContests": "\"split\": each bracket has its own DK contest every playoff week (links in data/contests.json as {\"playoffs\":{url,name},\"toilet\":{url,name}}). Ingest merges the two exports into one week. \"single\": everyone in one contest.",
     "_comment": "playoffTeams derived from 14/32 NFL playoff rate (43.75%) x 17 teams = 7.44 -> 7",
     "lockTime": "Thursday 7:15 PM CT",
     "weekOneThursday": "2026-09-10",

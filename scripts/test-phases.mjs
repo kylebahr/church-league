@@ -72,6 +72,25 @@ console.log(`\nWeek ${REG_END} - the regular season closes`);
   absent(strip(email), ['make the Championship bracket', 'playoff cut sits'], 'email');
   const seeds = data.state.brackets.playoffs.length + data.state.brackets.toilet.length;
   check(seeds === league.members.length, `every team is in exactly one bracket (${seeds})`);
+  // Split playoff contests: every team must be told the right contest.
+  if (S.playoffContests === 'split') {
+    const C = JSON.parse(read('data/contests.json'))[league.season]?.[String(PO_START)];
+    const txt = strip(email);
+    const cName = C?.playoffs?.name, tName = C?.toilet?.name;
+    check(!!(cName && tName), `contests.json names both Week ${PO_START} contests`);
+    if (cName && tName) {
+      for (const [where, t] of [['email', txt], ['site', strip(index)]]) {
+        check(t.includes(cName) && t.includes(tName), `${where} shows both exact contest names`);
+        const a = t.search(/Championship \d+ teams/), b = a < 0 ? -1 : a + t.slice(a).search(/Toilet Bowl \d+ teams/);
+        check(a >= 0 && b > a, `${where} lists the Championship teams, then the Toilet Bowl teams`);
+        const champBlock = t.slice(a, b), toiletBlock = t.slice(b, b + 2000);
+        check(data.state.playoffPool.every(u => champBlock.includes(u)), `${where}: every Championship team listed under the Championship contest`);
+        check(!data.state.toiletPool.some(u => new RegExp(`\\b${u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(champBlock)), `${where}: no Toilet Bowl team listed under the Championship contest`);
+        check(data.state.toiletPool.every(u => toiletBlock.includes(u)), `${where}: every Toilet Bowl team listed under the Toilet Bowl contest`);
+        for (const a2 of C.avoid || []) check(t.includes(`Do not enter`) && t.includes(a2), `${where} warns off "${a2}"`);
+      }
+    }
+  }
   const projected = data.ledger.rows.flatMap(r => r.projected).filter(p => /Playoffs|Toilet/.test(p.label));
   check(!projected.length, 'no bracket money projected before a playoff game is played');
   check(data.ledger.rows.some(r => r.earned.some(e => /Regular Season.* - 1st$/.test(e.label))), 'regular-season money is banked');
@@ -125,6 +144,36 @@ console.log(`\nWeek ${PO_START} again - one no-show in each bracket`);
   check(c.points === lowOf('playoffs') && c.lowLabel === 'Championship low', `${champ} gets the Championship low ${lowOf('playoffs')} (got ${c.points}, ${c.lowLabel})`);
   check(t.points === lowOf('toilet') && t.lowLabel === 'Toilet Bowl low', `${toilet} gets the Toilet Bowl low ${lowOf('toilet')} (got ${t.points}, ${t.lowLabel})`);
   check(data.state.warnings.some(w => w.includes('Championship low')), 'the commissioner warning names the bracket low');
+}
+
+console.log('\nTwo bracket contests merged into one week');
+{
+  // Split a real week into a Championship export and a Toilet Bowl export, the
+  // way DK would produce them, then merge them back and check nothing moved.
+  const { parseCsv } = await import(path.join(tmp, 'scripts/lib/csv.mjs'));
+  const data = JSON.parse(read('site/data.json'));
+  const champ = new Set(data.state.playoffPool.map(u => u.toLowerCase()));
+  const src = fs.readFileSync(path.join(weeksDir, `${league.season}-w${String(PO_START).padStart(2, '0')}.csv`), 'utf8');
+  const rows = parseCsv(src);
+  const head = rows[0].join(',');
+  const q = v => (/[",]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
+  const part = (keep, extra = []) => [head, ...rows.slice(1).filter(r => r[2] && keep(r[2].toLowerCase())).map(r => r.slice(0, 6).map(q).join(',')), ...extra].join('\n');
+  const someChamp = data.state.playoffPool[0], someToilet = data.state.toiletPool[0];
+  // Two realistic mistakes: a Toilet Bowl team in the Championship contest, and
+  // a Championship team who entered both.
+  const wrong = rows.find(r => r[2] === someToilet), both = rows.find(r => r[2] === someChamp);
+  const a = path.join(tmp, 'champ.csv'), b = path.join(tmp, 'toilet.csv'), out = path.join(tmp, 'merged.csv');
+  fs.writeFileSync(a, part(u => champ.has(u) || u === someToilet.toLowerCase()));
+  fs.writeFileSync(b, part(u => !champ.has(u) && u !== someToilet.toLowerCase(), [both.slice(0, 6).map(q).join(',')]));
+  const said = run('scripts/merge-week.mjs', out, a, b);
+  const { parseContestStandings } = await import(path.join(tmp, 'scripts/lib/csv.mjs'));
+  const orig = parseContestStandings(src), merged = parseContestStandings(fs.readFileSync(out, 'utf8'));
+  check(merged.entries.length === orig.entries.length, `merged week has every entry once (${merged.entries.length})`);
+  check(orig.entries.every(e => merged.entries.find(m => m.username === e.username)?.points === e.points), 'every score survives the merge unchanged');
+  check(said.includes(`${someToilet} entered the Championship contest`), 'flags a Toilet Bowl team who entered the Championship contest');
+  check(said.includes(`${someChamp} entered BOTH`), 'flags a team who entered both contests');
+  const own = merged.players.filter(p => p.slot === 'QB').reduce((x, p) => x + p.drafted, 0);
+  check(Math.abs(own - 1) < 0.01, `QB ownership recomputed over all ${merged.entries.length} lineups (sums to ${(own * 100).toFixed(1)}%)`);
 }
 
 console.log('\nWritten-recap checker');
