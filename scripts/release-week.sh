@@ -60,8 +60,18 @@ for attempt in 1 2 3; do
   done
   # Site-only: a final empty commit tagged [no-email]. deploy.yml reads the
   # pushed head commit's message and skips the standings email for it.
+  # It also records the hold in data/email-hold.json, which stops the Tuesday
+  # backstop cron sending the email before the commissioner says so.
   if [[ $SITE_ONLY -eq 1 ]] && ! git log --format=%s -1 | grep -q '\[no-email\]'; then
-    git commit -q --allow-empty -m "Publish $(sed 's/ on .*//' .review-pending) site, email held [no-email]"
+    HW="$(sed -n 's/^week \([0-9]*\) .*/\1/p' .review-pending)"
+    SEASON=$(node -e "console.log(require('./data/league.json').season)")
+    node -e "
+      const fs=require('fs');const p='data/email-hold.json';
+      const j=fs.existsSync(p)?JSON.parse(fs.readFileSync(p,'utf8')):{};
+      j['standings:$SEASON:$HW']=new Date().toISOString();
+      fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');"
+    git add data/email-hold.json
+    git commit -q -m "Publish week $HW site, email held [no-email]"
   fi
   if git push -q origin main; then pushed=1; break; fi
   echo "Push rejected (attempt $attempt), retrying."

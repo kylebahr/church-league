@@ -569,6 +569,18 @@ const logKey = kind === 'launch'
 const readLog = () => {
   try { return JSON.parse(fs.readFileSync(LOG_PATH, 'utf8')); } catch { return {}; }
 };
+// A week published "site only" is held until the commissioner sends it by hand
+// (scripts/send-standings.sh, slot "manual"). Automatic standings sends - the
+// ingest trigger and the Tuesday backstop - respect the hold.
+if (kind === 'standings' && slot !== 'manual') {
+  let hold = {};
+  try { hold = JSON.parse(fs.readFileSync(path.join(DATA, 'email-hold.json'), 'utf8')); } catch { /* none */ }
+  if (hold[logKey]) {
+    console.log(`"${logKey}" is held for the commissioner (data/email-hold.json). Not sending automatically.`);
+    process.exit(0);
+  }
+}
+
 if (flag('once')) {
   const log = readLog();
   if (log[logKey]) {
