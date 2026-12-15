@@ -61,9 +61,25 @@ if (cmd === 'check' || cmd === 'install') {
 
 if (cmd !== 'generate') { console.error(`unknown command ${cmd}`); process.exit(1); }
 
-const claude = process.env.CL_CLAUDE || 'claude';
+// The watcher runs under launchd with a bare PATH, so find the CLI explicitly.
+const HOME = process.env.HOME || '';
+const claude = process.env.CL_CLAUDE
+  || [path.join(HOME, '.local/bin/claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude'].find(p => fs.existsSync(p))
+  || 'claude';
+
+// Auth: a long-lived token for the PERSONAL account (from `claude setup-token`),
+// kept outside the repo in a file only this Mac user can read. Using it means
+// the writer works no matter which account the browser or the interactive CLI
+// is signed into during the week. Never logged, never committed.
+const TOKEN_FILE = path.join(HOME, '.config/church-league/claude-token');
+const env = { ...process.env };
+if (!env.CLAUDE_CODE_OAUTH_TOKEN && fs.existsSync(TOKEN_FILE)) {
+  const t = fs.readFileSync(TOKEN_FILE, 'utf8').trim();
+  if (t) env.CLAUDE_CODE_OAUTH_TOKEN = t;
+}
 const ask = prompt => execFileSync(claude, ['-p', '--output-format', 'text'], {
-  input: prompt, encoding: 'utf8', timeout: 90000, maxBuffer: 4 << 20,
+  input: prompt, encoding: 'utf8', timeout: 90000, maxBuffer: 4 << 20, env,
+  stdio: ['pipe', 'pipe', 'pipe'],
 });
 const jsonOf = s => JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1));
 
