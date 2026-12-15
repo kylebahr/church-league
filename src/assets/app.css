@@ -651,3 +651,6 @@ footer.ft a { color: var(--text-dim); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* the "which contest is mine" jump target clears the sticky header */
+#your-contest { scroll-margin-top: 84px; }
