@@ -82,6 +82,93 @@ function warnings() {
     state.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>`;
 }
 
+/* ------------------------------------------------------------ phase copy */
+const [REG_START, REG_END] = league.schedule.regularSeasonWeeks;
+const [PO_START, PO_END] = league.schedule.playoffWeeks;
+
+function heroEyebrow() {
+  switch (state.phase) {
+    case 'seeded': return `Regular season final &middot; playoffs start Week ${PO_START}`;
+    case 'playoffs': return `Playoffs &middot; ${state.playoffWeeksPlayed} of ${state.playoffWeeksTotal} played`;
+    case 'complete': return `${league.seasonLabel} &middot; final`;
+    default: return `${state.weeks.filter(w => w.isRegular).length} of ${REG_END} played`;
+  }
+}
+function heroSub(leader) {
+  if (!state.weeks.length) return 'No weeks ingested yet.';
+  const B = state.brackets;
+  const left = state.playoffWeeksTotal - state.playoffWeeksPlayed;
+  switch (state.phase) {
+    case 'seeded':
+      return `<b>${esc(leader.username)}</b> wins the regular season on ${leader.roto}.
+        <b>${cutN}</b> teams reset to zero for the Championship, <b>${league.schedule.toiletBowlTeams}</b> for the Toilet Bowl.
+        Weeks ${PO_START}&ndash;${PO_END}, roto ranked inside each bracket.`;
+    case 'playoffs':
+      return `<b>${esc(B.playoffs[0].username)}</b> leads the Championship on ${B.playoffs[0].roto},
+        <b>${esc(B.toilet[0].username)}</b> leads the Toilet Bowl on ${B.toilet[0].roto}.
+        ${left} week${left === 1 ? '' : 's'} left.`;
+    case 'complete':
+      return `<b>${esc(B.playoffs[0].username)}</b> is the champion. <b>${esc(B.toilet[0].username)}</b> wins the Toilet Bowl
+        and their buy-in back. <b>${esc(leader.username)}</b> won the regular season.`;
+    default:
+      return `Cumulative rotisserie points, Weeks ${REG_START}&ndash;${REG_END}.
+         <b>${esc(leader.username)}</b> leads on ${leader.roto} &mdash;
+         <b>${cutN} of ${league.members.length}</b> advance to the Championship bracket.`;
+  }
+}
+
+const STATUS_PILL = {
+  clinched_first: '<span class="pill pill-win">Clinched 1st</span>',
+  clinched_money: '<span class="pill pill-win">In the money</span>',
+  alive: '<span class="pill pill-po">Alive</span>',
+  eliminated: '<span class="pill pill-tb">Out of the money</span>',
+  out: '<span class="pill pill-tb">&mdash;</span>',
+};
+
+/** Both brackets, side by side. Before Week 15 they are the seedings at 0-0. */
+function bracketPanels() {
+  const B = state.brackets;
+  const played = state.weeks.filter(w => w.isPlayoff);
+  const seeded = !played.length;
+  const one = (rows, bucket, title, key) => {
+    const placeAmt = rank => bucket.places.find(p => p.place === rank)?.amount;
+    const final = state.phase === 'complete';
+    const head = `<th>#</th><th>Team</th><th class="num hide-sm">Seed</th>${
+      played.map(w => `<th class="num hide-sm"><a href="${wkFile(w.week)}" style="color:inherit">W${w.week}</a></th>`).join('')
+    }<th class="num">Roto</th><th class="num">Points</th><th>${seeded ? 'Pays' : final ? 'Won' : 'Status'}</th>`;
+    const body = rows.map((r, i) => {
+      const amt = placeAmt(r.rank);
+      const status = seeded ? (i < bucket.places.length ? `<span style="color:var(--sheet-dim)">top ${bucket.places.length} paid</span>` : '')
+        : final ? (amt ? `<span class="money-pos">${money(amt)}</span>` : '<span class="money-zero">&mdash;</span>')
+        : `${STATUS_PILL[r.status] || ''}${amt ? ` <span style="color:var(--sheet-dim);font-weight:700">${money(amt)} now</span>` : ''}`;
+      return `<tr data-team="${esc(r.username)}"${!seeded && r.rank === 1 ? ' class="leader"' : ''}>
+        <td class="rk">${seeded ? r.seed : rankChip(r.rank)}</td>
+        <td>${teamCell(r.username, r.name)}</td>
+        <td class="num hide-sm soft">${r.seed}</td>
+        ${played.map(w => {
+          const c = r.byWeek[w.week];
+          const top = c && c.roto === rows.length;
+          return `<td class="num hide-sm" title="${c ? num(c.points) + ' pts' : ''}"${top ? ' style="font-weight:800;color:#e0491b"' : ''}>${c ? c.roto : '&mdash;'}</td>`;
+        }).join('')}
+        <td class="num fpts">${r.roto}</td>
+        <td class="num">${num(r.pointsFor)}</td>
+        <td>${status}</td>
+      </tr>`;
+    }).join('');
+    const note = seeded
+      ? `${rows.length} teams &middot; everyone starts at zero in Week ${PO_START} &middot; ${rows.length} roto for the week's best down to 1`
+      : `${rows.length} down to 1 each week &middot; ${bucket.places.map(p => money(p.amount)).join(' / ')}`;
+    return panel({
+      title, note, flush: true, head: key === 'playoffs' ? whoami(league.members) : '',
+      body: sheet(`<table class="dt"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`, true),
+    });
+  };
+  return [
+    one(B.playoffs, payouts.playoffs, state.phase === 'complete' ? 'Championship &mdash; Final' : 'Championship Bracket', 'playoffs'),
+    one(B.toilet, payouts.toiletBowl, state.phase === 'complete' ? 'Toilet Bowl &mdash; Final' : 'Toilet Bowl', 'toilet'),
+  ].join('\n');
+}
+
 /* ------------------------------------------------------- page: standings */
 function pageIndex() {
   const s = state.standings;
@@ -90,23 +177,21 @@ function pageIndex() {
   const band = hero({
     title: 'Standings',
     chip: state.weeks.length ? liveChip(`Week ${state.lastWeek} Final`) : '',
-    eyebrow: `${state.weeks.filter(w => w.isRegular).length} of ${league.schedule.regularSeasonWeeks[1]} played`,
-    sub: state.weeks.length
-      ? `Cumulative rotisserie points, Weeks ${league.schedule.regularSeasonWeeks.join('&ndash;')}.
-         <b>${esc(leader.username)}</b> leads on ${leader.roto} &mdash;
-         <b>${cutN} of ${league.members.length}</b> advance to the Championship bracket.`
-      : 'No weeks ingested yet.',
+    eyebrow: heroEyebrow(),
+    sub: heroSub(leader),
     aside: heroAside({
       k: 'Next contest',
       v: state.nextWeek ? `Week ${state.nextWeek}` : 'Season complete',
-      sub: state.nextWeek ? `${money(payouts.weekly.amount)} up` : '',
+      sub: !state.nextWeek ? '' : state.regComplete ? 'playoffs &middot; brackets only' : `${money(payouts.weekly.amount)} up`,
       rows: [
         ['Prize pool', money(payouts.poolTotal)],
         ['Buy-in', `${money(league.buyIn)} &times; ${league.members.length}`],
       ],
     }),
     buttons: [
-      `<a class="btn btn-primary" href="${esc(league.links.leagueHome)}" target="_blank" rel="noopener">Enter Week ${state.nextWeek ?? ''} Contest</a>`,
+      state.nextWeek
+        ? `<a class="btn btn-primary" href="${esc(league.links.leagueHome)}" target="_blank" rel="noopener">Enter Week ${state.nextWeek} Contest</a>`
+        : `<a class="btn btn-primary" href="money.html">Final Payouts</a>`,
       state.lastWeek
         ? `<a class="btn btn-ghost" href="${wkFile(state.lastWeek)}">Full Week ${state.lastWeek} Results</a>`
         : `<a class="btn btn-ghost" href="money.html">See the Money</a>`,
@@ -124,13 +209,18 @@ function pageIndex() {
   // slab exactly at auto-fit minmax(190px, 1fr).
   body.push(stats([
     stat({ k: `Week ${lastWeek.week} high`, v: num(lastWeek.leagueHigh), tone: 'orange',
-           m: `${lastWeek.winners.map(esc).join(', ')} &middot; won ${money(lastWeek.cashPerWinner)}` }),
+           m: lastWeek.isRegular
+             ? `${lastWeek.winners.map(esc).join(', ')} &middot; won ${money(lastWeek.cashPerWinner)}`
+             : `${lastWeek.winners.map(esc).join(', ')} &middot; brackets play for the money now` }),
     stat({ k: 'League average', v: num(lastWeek.leagueAvg),
            m: `${lastWeek.rows.filter(r => r.points >= lastWeek.leagueAvg).length} of ${lastWeek.rows.length} cleared it` }),
     stat({ k: `Week ${lastWeek.week} low`, v: num(lastWeek.leagueLow), m: esc(lastWeek.rows.at(-1).username) }),
     stat({ k: 'Best possible', v: num(lastAnalysis.best.total), tone: 'orange',
            m: `${num(lastAnalysis.best.total - lastWeek.leagueHigh)} left in the bin` }),
   ]));
+
+  // Once the regular season is final the brackets ARE the league, so they lead.
+  if (state.brackets) body.push(bracketPanels());
 
   // recap
   const recap = buildRecap({ state, week: lastWeek, analysis: lastAnalysis, ledger });
@@ -172,7 +262,11 @@ function pageIndex() {
 
   const rowsHtml = (s.length > cutN ? [
     ...s.slice(0, cutN).map(row),
-    cutRow(STANDINGS_COLS, {
+    cutRow(STANDINGS_COLS, state.regComplete ? {
+      label: 'Final cut',
+      note: `Top ${cutN} advanced to the Championship bracket &middot; the other ${s.length - cutN} play the Toilet Bowl`,
+      right: `cleared at ${s[cutN - 1].roto}`,
+    } : {
       label: 'Playoff cut',
       note: `Top ${cutN} advance to the Championship bracket &middot; everyone below resets into the Toilet Bowl`,
       right: `${s[cutN - 1].roto} pts to clear`,
@@ -181,8 +275,10 @@ function pageIndex() {
   ] : s.map(row)).join('\n');
 
   body.push(panel({
-    title: 'Regular Season',
-    note: `tiebreaker is total points-for${state.regComplete ? '' : ' &middot; bracket projected'}`,
+    title: state.regComplete ? 'Regular Season &mdash; Final' : 'Regular Season',
+    note: state.regComplete
+      ? `Weeks ${league.schedule.regularSeasonWeeks.join('&ndash;')} &middot; top ${payouts.regularSeason.places.length} paid &middot; tiebreaker is points-for`
+      : 'tiebreaker is total points-for &middot; bracket projected',
     head: whoami(league.members),
     flush: true,
     body: sheet(`<table class="dt"><thead><tr>
@@ -195,8 +291,8 @@ function pageIndex() {
     </tr></thead><tbody>${rowsHtml}</tbody></table>`, true),
   }));
 
-  // bubble watch
-  if (firstOut) {
+  // bubble watch - only while there is still a bubble
+  if (firstOut && !state.regComplete) {
     const near = s.slice(Math.max(0, cutN - 3), cutN + 3);
     body.push(panel({
       title: 'Bubble Watch',
@@ -206,21 +302,6 @@ function pageIndex() {
         value: t.roto, color: t.rank <= cutN ? 'var(--green)' : 'var(--red)',
       })), { fmt: v => `${v} pts` }),
     }));
-  }
-
-  // brackets, once they exist
-  if (state.brackets) {
-    const bt = (rows, title, note) => panel({
-      title, note, flush: true,
-      body: sheet(`<table class="dt"><thead><tr><th>#</th><th>Team</th><th class="num">Roto</th><th class="num">Points For</th></tr></thead>
-      <tbody>${rows.map(r => `<tr data-team="${esc(r.username)}"${r.rank === 1 ? ' class="leader"' : ''}>
-        <td class="rk">${r.rank}</td><td class="who">${esc(r.username)}${r.name ? `<small>${esc(r.name)}</small>` : ''}</td>
-        <td class="num fpts">${r.roto}</td><td class="num">${num(r.pointsFor)}</td></tr>`).join('')}</tbody></table>`),
-    });
-    body.push(`<div class="grid-2">
-      ${bt(state.brackets.playoffs, 'Championship Bracket', 'Weeks 15-18, reset to zero')}
-      ${bt(state.brackets.toilet, 'Toilet Bowl', 'Weeks 15-18, reset to zero')}
-    </div>`);
   }
 
   // Housekeeping lives at the foot of the page, per the reference: a league
@@ -260,7 +341,7 @@ function pageWeeks() {
         const c = t.byWeek[w.week];
         if (!w.isRegular) {
           const r = w.rows.find(r => r.username === t.username);
-          return cell(metric === 'roto' ? null : r?.points, metric, w, t.username);
+          return cell(metric === 'roto' ? r?.bracketRoto : r?.points, metric, w, t.username);
         }
         return cell(metric === 'roto' ? c?.roto : c?.points, metric, w, t.username);
       });
@@ -275,15 +356,19 @@ function pageWeeks() {
   const cell = (v, metric, w, username) => {
     if (v === null || v === undefined) return '<td class="num" style="color:var(--sheet-dim)">&mdash;</td>';
     const isWin = w.winners.includes(username);
+    const row = w.rows.find(r => r.username === username);
+    const topRoto = w.isPlayoff
+      ? (row?.bracket === 'playoffs' ? league.schedule.playoffTeams : league.schedule.toiletBowlTeams)
+      : w.rows.length;
     const style = metric === 'roto'
-      ? (v >= w.rows.length ? 'font-weight:800;color:#e0491b' : '')
+      ? (v >= topRoto ? 'font-weight:800;color:#e0491b' : w.isPlayoff ? 'font-style:italic' : '')
       : (isWin ? 'font-weight:800;color:#e0491b' : '');
     return `<td class="num" style="${style}">${metric === 'roto' ? v : num(v)}</td>`;
   };
 
   body.push(panel({
     title: 'Rotisserie Points by Week', flush: true,
-    note: `high score each week = ${league.members.length} pts &middot; scroll sideways`,
+    note: `high score each week = ${league.members.length} pts${state.playoffWeeksPlayed ? ' &middot; italic = playoff weeks, ranked inside each bracket and not in the total' : ''} &middot; scroll sideways`,
     head: whoami(league.members),
     body: matrix('roto', 'Total'),
   }));
@@ -321,10 +406,12 @@ function pageWeek(w, analysis) {
   const band = hero({
     title: `Week ${w.week}`,
     chip: liveChip('Final'),
-    eyebrow: w.isRegular ? 'Regular season' : 'Playoff week',
+    eyebrow: w.isRegular ? (w.week === REG_END ? 'Regular season &middot; final week' : 'Regular season')
+      : `Playoffs &middot; week ${w.week - PO_START + 1} of ${state.playoffWeeksTotal}`,
     sub: `High <b>${num(w.leagueHigh)}</b> &middot; average ${num(w.leagueAvg)} &middot; low ${num(w.leagueLow)}.
-          ${w.winners.map(esc).join(' and ')} ${w.winners.length > 1 ? 'split' : 'took'}
-          ${w.isRegular ? money(w.cashPerWinner) : 'the week'}.`,
+          ${w.isRegular
+            ? `${w.winners.map(esc).join(' and ')} ${w.winners.length > 1 ? 'split' : 'took'} ${money(w.cashPerWinner)}.`
+            : `Championship week to <b>${(w.bracketWinners?.playoffs || []).map(esc).join(' and ')}</b>, Toilet Bowl to <b>${(w.bracketWinners?.toilet || []).map(esc).join(' and ')}</b>.`}`,
     aside: heroAside({
       k: 'Best possible',
       v: num(analysis.best.total),
@@ -344,8 +431,10 @@ function pageWeek(w, analysis) {
       ['High Score', num(w.leagueHigh)],
       ['Average', num(w.leagueAvg)],
       ['Low', num(w.leagueLow)],
-      ['Payout', w.isRegular ? money(w.cashPerWinner) + (w.winners.length > 1 ? ' each' : '') : '&mdash;'],
-      ['Roto Awarded', `${rows.length} down to 1`],
+      ['Payout', w.isRegular ? money(w.cashPerWinner) + (w.winners.length > 1 ? ' each' : '') : 'brackets only'],
+      ['Roto Awarded', w.isPlayoff
+        ? `${league.schedule.playoffTeams} / ${league.schedule.toiletBowlTeams} down to 1`
+        : `${rows.length} down to 1`],
     ]),
   ];
 
@@ -355,13 +444,16 @@ function pageWeek(w, analysis) {
   // results
   body.push(panel({
     title: 'Results', flush: true, head: whoami(league.members),
-    note: `roto points: high score gets ${rows.length}`,
-    body: sheet(`<table class="dt"><thead><tr><th>#</th><th>Team</th><th class="num">Points</th><th class="num">Roto</th><th class="num hide-sm">vs Avg</th><th>Status</th></tr></thead>
+    note: w.isPlayoff
+      ? `roto is ranked inside each bracket: ${league.schedule.playoffTeams} tops the Championship, ${league.schedule.toiletBowlTeams} the Toilet Bowl`
+      : `roto points: high score gets ${rows.length}`,
+    body: sheet(`<table class="dt"><thead><tr><th>#</th><th>Team</th><th class="num">Points</th><th class="num">Roto</th>${w.isPlayoff ? '<th>Bracket</th>' : ''}<th class="num hide-sm">vs Avg</th><th>Status</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr data-team="${esc(r.username)}"${i === 0 ? ' class="leader"' : ''}>
       <td class="rk">${rankChip(i + 1)}</td>
       <td>${teamCell(r.username, r.name)}</td>
       <td class="num fpts">${num(r.points)}</td>
-      <td class="num">${r.roto}</td>
+      <td class="num">${w.isPlayoff ? (r.bracketRoto ?? '&mdash;') : r.roto}</td>
+      ${w.isPlayoff ? `<td>${r.bracket === 'playoffs' ? '<span class="pill pill-po">Championship</span>' : '<span class="pill pill-tb">Toilet Bowl</span>'}</td>` : ''}
       <td class="num hide-sm">${r.points >= w.leagueAvg ? `<span class="money-pos">+${num(r.points - w.leagueAvg)}</span>` : `<span class="money-neg">${num(r.points - w.leagueAvg)}</span>`}</td>
       <td>${statusPill(r, w)}</td>
     </tr>`).join('')}</tbody></table>`, true),
@@ -441,7 +533,10 @@ function pageWeek(w, analysis) {
 }
 
 function statusPill(r, w) {
-  if (w.winners.includes(r.username)) return `<span class="pill pill-win">Won ${money(w.cashPerWinner)}</span>`;
+  if (w.isRegular && w.winners.includes(r.username)) return `<span class="pill pill-win">Won ${money(w.cashPerWinner)}</span>`;
+  if (w.isPlayoff && r.bracket && w.bracketWinners?.[r.bracket]?.includes(r.username)) {
+    return `<span class="pill pill-win">Won the ${r.bracket === 'playoffs' ? 'Championship' : 'Toilet Bowl'} week</span>`;
+  }
   switch (r.status) {
     case 'late_free': return `<span class="pill pill-late">Late &mdash; free pass #${r.offenseNo}</span>`;
     case 'late_paid': return `<span class="pill pill-late">Late &mdash; paid ${money(r.fine)}</span>`;
@@ -462,12 +557,14 @@ function pageMoney() {
     sub: `${money(payouts.poolTotal)} pool from ${league.members.length} buy-ins at ${money(league.buyIn)}.
           Projected awards move with the standings; banked money does not.`,
     aside: heroAside({
-      k: 'Paid out so far',
-      v: money(p.weeklyPaid),
-      sub: `of ${money(payouts.weekly.total)}`,
+      k: 'Banked so far',
+      v: money(p.banked),
+      sub: `of ${money(p.total)}`,
       rows: [
-        ['Weeks done', `${p.weeksDone} of ${p.regWeekCount}`],
-        ['Still to award', money(p.total - p.weeklyPaid)],
+        ['Weeks done', state.regComplete
+          ? `${p.regWeekCount} + ${state.playoffWeeksPlayed} of ${state.playoffWeeksTotal} playoff`
+          : `${p.weeksDone} of ${p.regWeekCount}`],
+        ['Still to award', money(p.total - p.banked)],
       ],
     }),
   });
@@ -535,7 +632,7 @@ function pageMoney() {
       <div>
         ${bucket({ label: payouts.weekly.label, total: payouts.weekly.total, places: [] },
           `${money(payouts.weekly.amount)} to the week's high scorer, Weeks ${payouts.weekly.weeks.join('&ndash;')}. Ties split.`)}
-        ${bucket(payouts.regularSeason, 'Paid after the Super Bowl, on cumulative roto points from Weeks 1&ndash;14.')}
+        ${bucket(payouts.regularSeason, `${state.regComplete ? 'Final. ' : ''}Paid after the Super Bowl, on cumulative roto points from Weeks ${REG_START}&ndash;${REG_END}.`)}
       </div>
       <div>
         ${bucket(payouts.playoffs, `Top ${cutN} teams reset to zero in Week 15. Top 3 aggregate scorers over Weeks 15&ndash;18.`)}

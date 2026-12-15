@@ -20,7 +20,7 @@ import { analyzeWeek } from './lib/dfs.mjs';
 import { buildRecap, recapHeadline } from './lib/recap.mjs';
 import { sendMail } from './lib/smtp.mjs';
 import { esc, money } from './lib/html.mjs';
-import { nextLock, untilPhrase } from './lib/clock.mjs';
+import { lockForWeek, untilPhrase, dayWord } from './lib/clock.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA = path.join(ROOT, 'data');
@@ -217,6 +217,8 @@ function launchEmail() {
 /* -------------------------------------------------------------- standings */
 function standingsEmail() {
   if (!lastWeek) throw new Error('No weeks ingested, so there is nothing to report. Run ingest first.');
+  if (lastWeek.isPlayoff) return playoffEmail();
+  if (lastWeek.week === league.schedule.regularSeasonWeeks[1] && state.regComplete) return seasonFinalEmail();
   const analysis = analyzeWeek(lastWeek);
   const recap = buildRecap({ state, week: lastWeek, analysis, ledger });
   const top = state.standings.slice(0, 8);
@@ -244,13 +246,7 @@ function standingsEmail() {
         ${siteUrl ? `<a href="${esc(siteUrl)}" style="color:${C.orange}">Full table &rarr;</a>` : ''}
       </div>
     `),
-    nextWeek ? card(`${h(`Week ${nextWeek} is next`)}
-      <div style="color:${C.body};font-size:14px;line-height:1.6;margin-bottom:14px">
-        Lineups lock at the first kickoff. You cannot enter after that, so do it now.
-        ${haveSpecificLink ? '' : `<br><span style="color:${C.dim};font-size:12.5px">This links to the league page &mdash; the Week ${nextWeek} contest link goes here once it exists.</span>`}
-      </div>
-      ${button(contestLink, `Enter Week ${nextWeek}`)}
-    `) : '',
+    nextCard(),
   ].join('');
 
   return {
@@ -259,34 +255,200 @@ function standingsEmail() {
   };
 }
 
+/* ------------------------------------------------- shared by the standings kinds */
+const NEXT_LOCK = lockForWeek(league.schedule, nextWeek);
+const lockSentence = () => !NEXT_LOCK ? 'Lineups lock at the first kickoff.'
+  : NEXT_LOCK.unknown ? `The Week ${nextWeek} lock time is not confirmed yet &mdash; there is no Thursday game, so watch for the reminder.`
+  : `Lineups lock <b style="color:${C.text}">${esc(NEXT_LOCK.label)}</b>.`;
+
+function nextCard(extra = '') {
+  if (!nextWeek) return '';
+  return card(`${h(`Week ${nextWeek} is next`)}
+    <div style="color:${C.body};font-size:14px;line-height:1.6;margin-bottom:14px">
+      ${lockSentence()} You cannot enter after that, so do it now. ${extra}
+      ${haveSpecificLink ? '' : `<br><span style="color:${C.dim};font-size:12.5px">This links to the league page &mdash; the Week ${nextWeek} contest link goes here once it exists.</span>`}
+    </div>
+    ${button(contestLink, `Enter Week ${nextWeek}`)}
+  `);
+}
+
+const recapCard = (title, recap) => card(`${h(title)}
+  <div style="color:${C.body};font-size:14px;line-height:1.62">${recap.map(p =>
+    `<p style="margin:0 0 10px">${p.replace(/class="cash"/g, `style="color:${C.green};font-weight:bold"`).replace(/<b>/g, `<b style="color:${C.orange}">`)}</p>`).join('')}</div>`);
+
+const teamTd = t => `<b>${esc(t.username)}</b>${t.name ? `<br><span style="color:#5e666e;font-size:11px">${esc(t.name)}</span>` : ''}`;
+const paid = amt => amt ? `<b style="color:#1a7d10">${money(amt)}</b>` : '<span style="color:#9aa3ad">&mdash;</span>';
+const STATUS_TXT = {
+  clinched_first: '<b style="color:#1a7d10">clinched 1st</b>', clinched_money: '<b style="color:#1a7d10">in the money</b>',
+  alive: 'alive', eliminated: '<span style="color:#9aa3ad">out of the money</span>', paid: '', out: '',
+};
+
+/* ------------------------------------------- the week that closes the regular season */
+function seasonFinalEmail() {
+  const analysis = analyzeWeek(lastWeek);
+  const recap = buildRecap({ state, week: lastWeek, analysis, ledger });
+  const S = state.standings, B = state.brackets;
+  const cutN = league.schedule.playoffTeams;
+  const [ps, pe] = league.schedule.playoffWeeks;
+  const rsAmt = rank => payouts.regularSeason.places.find(p => p.place === rank)?.amount;
+  const champ = S[0];
+
+  const finalRows = S.map(t => [`<b>${t.rank}</b>`, teamTd(t), `<b>${t.roto}</b>`, t.pointsFor.toFixed(2), paid(rsAmt(t.rank))]);
+  // A labelled cut row, the same idea as the site's divider.
+  const cutRowHtml = `<tr><td colspan="5" style="background:${C.orangeFill};color:#fff;font-family:${FONT};font-size:10.5px;font-weight:bold;letter-spacing:.08em;text-transform:uppercase;padding:6px 10px">
+    Final cut &middot; top ${cutN} play for the Championship, the rest play the Toilet Bowl</td></tr>`;
+  const table = sheetTable(['#', 'Team', 'Roto', 'Pts For', 'Won'], finalRows)
+    .replace(new RegExp(`(<tr style="background:[^"]+">(?:(?!</tr>).)*?<b>${cutN + 1}</b>)`, 's'), `${cutRowHtml}$1`);
+
+  const seedList = rows => rows.map(r => `<tr>
+    <td style="color:#5e666e;font-family:${FONT};font-size:12px;padding:6px 10px;border-bottom:1px solid #e2e5e8;width:28px">${r.seed}</td>
+    <td style="color:${C.sheetTx};font-family:${FONT};font-size:13px;padding:6px 10px;border-bottom:1px solid #e2e5e8">${teamTd(r)}</td></tr>`).join('');
+  const bracketBox = (title, rows, bucket, note) => `
+    <div style="color:${C.text};font-size:14px;font-weight:bold;margin:0 0 6px">${title}</div>
+    <div style="color:${C.dim};font-size:12px;margin:0 0 8px">${note} &middot; pays ${bucket.places.map(p => money(p.amount)).join(' / ')}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.sheet};border-radius:6px;border-collapse:collapse;margin-bottom:16px">${seedList(rows)}</table>`;
+
+  const inner = [
+    card(`
+      <div style="color:${C.dim};font-size:11px;font-weight:bold;letter-spacing:.1em;text-transform:uppercase">Week ${lastWeek.week} final &middot; the regular season is over</div>
+      <div style="color:${C.text};font-size:26px;font-weight:bold;line-height:1.15;margin:8px 0 6px">${esc(champ.username)} wins the regular season</div>
+      <div style="color:${C.green};font-size:15px;font-weight:bold">${money(rsAmt(1))} on ${champ.roto} roto points</div>
+      <div style="color:${C.body};font-size:13.5px;line-height:1.55;margin-top:10px">
+        Week ${lastWeek.week} went to <b style="color:${C.orange}">${esc(lastWeek.winners.join(' & '))}</b> with ${lastWeek.leagueHigh}
+        (<span style="color:${C.green};font-weight:bold">${money(lastWeek.cashPerWinner)}${lastWeek.winners.length > 1 ? ' each' : ''}</span>).
+        The brackets are set below. Everything resets to zero for Weeks ${ps}&ndash;${pe}.
+      </div>
+      <div style="margin-top:16px">${siteUrl ? button(siteUrl, 'See the Brackets') : ''}</div>
+    `),
+    recapCard(`Week ${lastWeek.week} Recap`, recap),
+    card(`${h('Regular Season &mdash; Final')}${table}
+      <div style="color:${C.dim};font-size:12px;margin-top:11px">
+        Regular-season money is final and paid after the Super Bowl. Tiebreaker was total points-for.
+      </div>`),
+    card(`${h(`The Brackets &middot; Weeks ${ps}&ndash;${pe}`)}
+      <div style="color:${C.body};font-size:14px;line-height:1.6;margin-bottom:14px">
+        Same weekly DraftKings contest, same lineup rules, same penalty for a missed lineup. What changes is the scoring:
+        every total resets to zero, and each week roto is ranked <b style="color:${C.text}">inside your bracket only</b> &mdash;
+        the Championship's best score gets ${B.playoffs.length} down to 1, the Toilet Bowl's gets ${B.toilet.length} down to 1.
+        Most roto points over the four weeks wins. No weekly high-score prize in the playoffs.
+      </div>
+      ${bracketBox('Championship', B.playoffs, payouts.playoffs, `seeds 1&ndash;${cutN}`)}
+      ${bracketBox('Toilet Bowl', B.toilet, payouts.toiletBowl, `seeds ${cutN + 1}&ndash;${S.length} &middot; winner gets their buy-in back`)}
+    `),
+    nextCard(),
+  ].join('');
+
+  return {
+    subject: `Regular season final: ${champ.username} wins it - the playoff brackets are set`,
+    html: shell(`Regular season final`, inner),
+  };
+}
+
+/* ---------------------------------------------------------- a playoff week */
+function playoffEmail() {
+  const analysis = analyzeWeek(lastWeek);
+  const recap = buildRecap({ state, week: lastWeek, analysis, ledger });
+  const B = state.brackets;
+  const done = state.phase === 'complete';
+  const left = state.playoffWeeksTotal - state.playoffWeeksPlayed;
+  const n = lastWeek.week - league.schedule.playoffWeeks[0] + 1;
+  const lead = B.playoffs[0], tLead = B.toilet[0];
+  const amtOf = (bucket, rank) => bucket.places.find(p => p.place === rank)?.amount;
+
+  const bracketTable = (rows, bucket) => sheetTable(
+    ['#', 'Team', `W${lastWeek.week}`, 'Roto', done ? 'Won' : 'Status'],
+    rows.map(r => {
+      const c = r.byWeek[lastWeek.week];
+      const amt = amtOf(bucket, r.rank);
+      return [`<b>${r.rank}</b>`, teamTd(r),
+        c ? `${c.points.toFixed(2)}<br><span style="color:#5e666e;font-size:11px">+${c.roto}</span>` : '&mdash;',
+        `<b>${r.roto}</b>`,
+        done ? paid(amt) : `${STATUS_TXT[r.status] || ''}${amt ? `<br><span style="color:#5e666e;font-size:11px">${money(amt)} now</span>` : ''}`];
+    }));
+
+  const title = done ? `${esc(lead.username)} wins the Church League`
+    : `${esc(lead.username)} leads the Championship`;
+  const sub = done
+    ? `${money(amtOf(payouts.playoffs, 1))} &middot; ${lead.roto} roto points over ${state.playoffWeeksTotal} weeks`
+    : `${lead.roto} roto points &middot; ${left} week${left === 1 ? '' : 's'} left`;
+
+  const moneyCard = done ? card(`${h('Final Payouts')}
+    ${sheetTable(['Team', '', 'Banked'], ledger.rows.filter(r => r.earnedTotal > 0).map(r => [
+      `<b>${esc(r.username)}</b>`, `<span style="color:#5e666e;font-size:11.5px">${r.earned.map(e => esc(e.label.replace(/ \(.*?\)/, ''))).join('<br>')}</span>`,
+      `<b style="color:#1a7d10">${money(r.earnedTotal)}</b>`]))}
+    <div style="color:${C.dim};font-size:12px;margin-top:11px">Every dollar of the ${money(payouts.poolTotal)} pool. Season money is paid after the Super Bowl.</div>`) : '';
+
+  const inner = [
+    card(`
+      <div style="color:${C.dim};font-size:11px;font-weight:bold;letter-spacing:.1em;text-transform:uppercase">Week ${lastWeek.week} final &middot; ${done ? 'the season is over' : `playoffs, week ${n} of ${state.playoffWeeksTotal}`}</div>
+      <div style="color:${C.text};font-size:26px;font-weight:bold;line-height:1.15;margin:8px 0 4px">${title}</div>
+      <div style="color:${C.green};font-size:15px;font-weight:bold">${sub}</div>
+      <div style="color:${C.body};font-size:13.5px;line-height:1.55;margin-top:10px">
+        Toilet Bowl: <b style="color:${C.orange}">${esc(tLead.username)}</b> ${done ? `wins it and gets ${money(amtOf(payouts.toiletBowl, 1))} back` : `leads on ${tLead.roto}`}.
+        League high was ${lastWeek.leagueHigh} from ${esc(lastWeek.winners.join(' & '))}.
+      </div>
+      <div style="margin-top:16px">${siteUrl ? button(siteUrl, done ? 'See the Final Standings' : 'See the Brackets') : ''}</div>
+    `),
+    recapCard(`Week ${lastWeek.week} Recap`, recap),
+    card(`${h(done ? 'Championship &mdash; Final' : 'Championship Bracket')}${bracketTable(B.playoffs, payouts.playoffs)}
+      <div style="color:${C.dim};font-size:12px;margin-top:11px">Roto ranked inside the bracket, ${B.playoffs.length} down to 1 each week. Tiebreaker is points-for.</div>`),
+    card(`${h(done ? 'Toilet Bowl &mdash; Final' : 'Toilet Bowl')}${bracketTable(B.toilet, payouts.toiletBowl)}`),
+    moneyCard,
+    nextCard(),
+  ].join('');
+
+  return {
+    subject: done
+      ? `${lead.username} wins the Church League - final payouts inside`
+      : `Week ${lastWeek.week}: ${lead.username} leads the Championship - Week ${nextWeek} is open`,
+    html: shell(`Week ${lastWeek.week} results`, inner),
+  };
+}
+
 /* --------------------------------------------------------------- reminder */
-const LOCK = league.schedule.lockTime || 'the first kickoff';
-// Ask the clock, not the scheduler. A cron that ran 90 minutes late must not
-// still claim "two hours from now", and must not fire at all once lineups are
-// locked - telling 17 people to enter a closed contest is worse than silence.
-const LOCK_AT = nextLock(league.schedule.lockTime);
+// Ask the clock, not the scheduler. A cron that ran 12 hours late must not
+// claim "tonight", and must not fire at all once lineups are locked - telling
+// 17 people to enter a closed contest is worse than silence. The lock is the
+// one for the week being reminded about (lockForWeek), never "next Thursday",
+// so a week with no Thursday game (Week 18) reads correctly too.
+const LOCK_INFO = lockForWeek(league.schedule, nextWeek);
+const LOCK_AT = LOCK_INFO?.at || null;
+const LOCK = LOCK_INFO?.label || 'the first kickoff';
 const MS_TO_LOCK = LOCK_AT ? LOCK_AT.getTime() - Date.now() : null;
 const UNTIL = MS_TO_LOCK === null ? null : untilPhrase(MS_TO_LOCK);
-const URGENCY = {
-  'wed-pm': { tag: 'Lineups lock tomorrow', lede: `Get your Week {W} lineup in`,
-              line: `Lineups lock at <b>${LOCK}</b> &mdash; tomorrow. Do it now and forget about it.` },
-  'thu-am': { tag: 'Lineups lock tonight', lede: `Week {W} locks tonight`,
-              line: `Lineups lock at <b>${LOCK}</b>, tonight${UNTIL ? ` &mdash; ${UNTIL} from now` : ''}. This is your working-hours reminder.` },
-  'thu-pm': { tag: 'Last call', lede: `Last call on Week {W}`,
-              line: `Lineups lock at <b>${LOCK}</b>${UNTIL ? ` &mdash; ${UNTIL} from now` : ''}. After that the contest will not take an entry, full stop.` },
-  manual:   { tag: 'Lineups lock soon', lede: `Get your Week {W} lineup in`,
-              line: `Lineups lock at <b>${LOCK}</b>.` },
-};
+const WHEN = LOCK_AT ? dayWord(LOCK_AT) : null;
+
+/** Urgency comes from how far away lock actually is, not from which cron fired. */
+function urgency(W) {
+  const hrs = MS_TO_LOCK === null ? null : MS_TO_LOCK / 3600000;
+  if (hrs !== null && hrs <= 6) return {
+    tag: 'Last call', lede: `Last call on Week ${W}`,
+    line: `Lineups lock at <b>${LOCK}</b> &mdash; ${UNTIL} from now. After that the contest will not take an entry, full stop.`,
+    subject: `Last call: Week ${W} locks in ${UNTIL}`,
+  };
+  if (WHEN === 'tonight' || WHEN === 'today') return {
+    tag: `Lineups lock ${WHEN}`, lede: `Week ${W} locks ${WHEN}`,
+    line: `Lineups lock at <b>${LOCK}</b>, ${WHEN}${UNTIL ? ` &mdash; ${UNTIL} from now` : ''}.`,
+    subject: `Week ${W} lineups lock ${WHEN}`,
+  };
+  return {
+    tag: WHEN ? `Lineups lock ${WHEN}` : 'Lineups lock soon', lede: `Get your Week ${W} lineup in`,
+    line: `Lineups lock at <b>${LOCK}</b>${WHEN ? ` &mdash; ${WHEN}` : ''}. Do it now and forget about it.`,
+    subject: `Week ${W} is open - lineups lock ${WHEN === 'tomorrow' ? 'tomorrow, ' : ''}${LOCK}`,
+  };
+}
 
 function reminderEmail() {
   if (!nextWeek) throw new Error('Season is complete, so there is no contest to remind anyone about.');
-  const u = URGENCY[slot] || URGENCY.manual;
+  const u = urgency(nextWeek);
   const cutN = league.schedule.playoffTeams;
   const bubble = state.standings[cutN - 1];
+  const B = state.brackets;
+  const isPO = nextWeek >= league.schedule.playoffWeeks[0];
   const inner = [
     card(`
       <div style="color:${C.orange};font-size:11px;font-weight:bold;letter-spacing:.1em;text-transform:uppercase">${esc(u.tag)}</div>
-      <div style="color:${C.text};font-size:26px;font-weight:bold;line-height:1.15;margin:8px 0 10px">${u.lede.replace('{W}', nextWeek)}</div>
+      <div style="color:${C.text};font-size:26px;font-weight:bold;line-height:1.15;margin:8px 0 10px">${u.lede}</div>
       <div style="color:${C.body};font-size:14px;line-height:1.6;margin-bottom:16px">
         ${u.line}
         You cannot submit after that, even if none of your players are in the opening game.
@@ -296,7 +458,15 @@ function reminderEmail() {
       </div>
       ${button(contestLink, `Enter Week ${nextWeek}`)}
     `),
-    lastWeek ? card(`${h('Where things stand')}
+    isPO && B ? card(`${h(state.playoffWeeksPlayed ? 'Championship Bracket' : 'The Championship Bracket starts now')}
+      ${sheetTable(['#', 'Team', 'Roto'], B.playoffs.map(t => [
+        `<b>${t.rank ?? t.seed}</b>`, `<b>${esc(t.username)}</b>`, `<b>${t.roto}</b>`,
+      ]))}
+      <div style="color:${C.dim};font-size:12px;margin-top:11px">
+        ${state.playoffWeeksPlayed ? '' : 'Everyone is at zero; listed by seed. '}Toilet Bowl: ${esc(B.toilet[0].username)} ${state.playoffWeeksPlayed ? `leads on ${B.toilet[0].roto}` : 'is the top seed'}.
+        ${siteUrl ? `<a href="${esc(siteUrl)}" style="color:${C.orange}">Both brackets &rarr;</a>` : ''}
+      </div>
+    `) : lastWeek ? card(`${h('Where things stand')}
       ${sheetTable(['#', 'Team', 'Roto'], state.standings.slice(0, 5).map(t => [
         `<b>${t.rank}</b>`, `<b>${esc(t.username)}</b>`, `<b>${t.roto}</b>`,
       ]))}
@@ -307,14 +477,8 @@ function reminderEmail() {
     `) : '',
   ].join('');
 
-  const subjects = {
-    'wed-pm': `Week ${nextWeek} is open - lineups lock ${LOCK}`,
-    'thu-am': `Week ${nextWeek} lineups lock tonight`,
-    'thu-pm': `Last call: Week ${nextWeek} locks in about two hours`,
-    manual: `Week ${nextWeek} lineups lock soon - get in`,
-  };
   return {
-    subject: subjects[slot] || subjects.manual,
+    subject: u.subject,
     html: shell(`Week ${nextWeek} reminder`, inner),
   };
 }
@@ -322,20 +486,27 @@ function reminderEmail() {
 /* ------------------------------------------------------------------- send */
 // Never send a "go enter" nudge once the contest has locked.
 //
-// Note this cannot be a `<= 0` test: nextLock() returns the NEXT occurrence, so
-// the moment lock passes it rolls forward a week and the number goes hugely
-// positive. The real signal is distance - every legitimate reminder fires
-// within two days of its lock, so anything further out means this week's lock
-// has already gone by and the games are under way.
-const REMINDER_WINDOW_H = 48;
-if (kind === 'reminder' && MS_TO_LOCK !== null) {
-  const hrs = MS_TO_LOCK / 3600000;
-  if (hrs > REMINDER_WINDOW_H) {
-    console.log(
-      `Lineups for this week already locked (${league.schedule.lockTime}); the next lock is ` +
-      `${hrs.toFixed(1)}h out. Not sending a reminder to enter a contest nobody can enter.`
-    );
+// Because LOCK_AT is THIS week's lock (not "the next Thursday"), the guard is
+// a plain comparison: past lock means the games are on, and a lock days away
+// means the scheduler fired absurdly early or the week is not ingested yet.
+const REMINDER_MAX_AHEAD_H = 96;
+if (kind === 'reminder') {
+  if (!nextWeek) { console.log('Season is complete - no reminder.'); process.exit(0); }
+  if (LOCK_INFO?.unknown) {
+    console.log(`Week ${nextWeek}'s lock time is not set (schedule.lockOverrides["${nextWeek}"] is null). ` +
+      'Not sending a reminder with a guessed time. Set it in data/league.json.');
     process.exit(0);
+  }
+  if (MS_TO_LOCK !== null) {
+    const hrs = MS_TO_LOCK / 3600000;
+    if (hrs <= 0) {
+      console.log(`Week ${nextWeek} locked ${(-hrs).toFixed(1)}h ago (${LOCK}). Not reminding anyone to enter a closed contest.`);
+      process.exit(0);
+    }
+    if (hrs > REMINDER_MAX_AHEAD_H) {
+      console.log(`Week ${nextWeek} does not lock for ${hrs.toFixed(1)}h. Too early for a reminder.`);
+      process.exit(0);
+    }
   }
 }
 

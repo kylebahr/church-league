@@ -79,9 +79,10 @@ export function buildLedger(state) {
     }
   };
   attach(standings, payouts.regularSeason, regComplete);
-  if (brackets) {
-    const poComplete = state.weeks.filter(w => w.isPlayoff).length
-      >= (league.schedule.playoffWeeks[1] - league.schedule.playoffWeeks[0] + 1);
+  // Seeded brackets with no games played have no ranks yet - projecting $650
+  // onto whoever happens to be listed first would be invented money.
+  if (brackets && state.playoffWeeksPlayed > 0) {
+    const poComplete = state.phase === 'complete';
     attach(brackets.playoffs, payouts.playoffs, poComplete);
     attach(brackets.toilet, payouts.toiletBowl, poComplete);
   }
@@ -111,6 +112,8 @@ export function buildLedger(state) {
       weeklyPaid, weeklyRemaining: r2(payouts.weekly.total - weeklyPaid),
       weeksDone, regWeekCount,
       seasonBuckets: r2(payouts.regularSeason.total + payouts.playoffs.total + payouts.toiletBowl.total),
+      // Everything banked: weekly prizes plus any bucket that is now final.
+      banked: r2(rows.reduce((a, r) => a + r.earnedTotal, 0)),
       finesCollected,
     },
   };

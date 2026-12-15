@@ -169,15 +169,43 @@ export function computeSeason({ league, overrides, payouts, dataDir }) {
   const playoffPool = standings.slice(0, league.schedule.playoffTeams).map(s => s.username);
   const toiletPool = standings.slice(league.schedule.playoffTeams).map(s => s.username);
 
-  const brackets = poWeeks.length ? {
-    playoffs: buildBracket(members, poWeeks, playoffPool),
-    toilet: buildBracket(members, poWeeks, toiletPool),
+  // Brackets exist from the moment the regular season is final - seeded and
+  // sitting at zero before a playoff snap - so the site and the email can show
+  // who is in which bracket during the week between Week 14 and Week 15.
+  const poTotal = poEnd - poStart + 1;
+  const poRemaining = poTotal - poWeeks.length;
+  const seedOf = new Map(standings.map(s => [s.username, s.rank]));
+  const brackets = regComplete ? {
+    playoffs: buildBracket(members, poWeeks, playoffPool, seedOf, poRemaining, payouts.playoffs.places.length),
+    toilet: buildBracket(members, poWeeks, toiletPool, seedOf, poRemaining, payouts.toiletBowl.places.length),
   } : null;
+
+  // Tag each playoff week's rows with the bracket they play in and their roto
+  // WITHIN it, and name each bracket's weekly high. The league-wide roto on the
+  // row stays as-is (it is what the regular-season matrix would have shown).
+  if (brackets) {
+    const which = new Map([...playoffPool.map(u => [u, 'playoffs']), ...toiletPool.map(u => [u, 'toilet'])]);
+    for (const w of poWeeks) {
+      w.bracketWinners = {};
+      for (const key of ['playoffs', 'toilet']) {
+        const inB = w.rows.filter(r => which.get(r.username) === key);
+        const scores = inB.map(r => r.points);
+        for (const r of inB) { r.bracket = key; r.bracketRoto = rankAsc(r.points, scores); }
+        const hi = Math.max(...scores);
+        w.bracketWinners[key] = inB.filter(r => r.points === hi).map(r => r.username);
+      }
+    }
+  }
+
+  const phase = !regComplete ? 'regular'
+    : poWeeks.length === 0 ? 'seeded'
+    : poRemaining > 0 ? 'playoffs' : 'complete';
 
   return {
     season, league, payouts,
     generatedAt: new Date().toISOString(),
-    weeks, standings, brackets,
+    weeks, standings, brackets, phase,
+    playoffWeeksPlayed: poWeeks.length, playoffWeeksTotal: poTotal,
     playoffPool, toiletPool, regComplete,
     lastWeek: weeks.length ? weeks[weeks.length - 1].week : null,
     nextWeek: nextWeekNumber(weeks, regStart, poEnd),
@@ -220,11 +248,20 @@ function buildStandings(members, weeks) {
   return out.sort((a, b) => a.rank - b.rank);
 }
 
-/** Weeks 15-18: tallies reset to zero and roto is ranked within the bracket only. */
-function buildBracket(members, poWeeks, pool) {
+/**
+ * Weeks 15-18: tallies reset to zero and roto is ranked within the bracket only.
+ *
+ * Also does the "who can still win money" arithmetic. Each remaining week a
+ * team earns between 1 and N roto points (N = bracket size), so a team is
+ * mathematically alive for a paid place if its best case can at least TIE the
+ * worst case of the team currently holding that place - ties then go to
+ * points-for, which nobody can project. Clinched means its worst case beats
+ * everyone else's best case for that place.
+ */
+function buildBracket(members, poWeeks, pool, seedOf, remaining, paidPlaces) {
   const poolSet = new Set(pool);
   const rows = members.filter(m => poolSet.has(m.username)).map(m => ({
-    username: m.username, name: m.name || '',
+    username: m.username, name: m.name || '', seed: seedOf.get(m.username),
     roto: 0, pointsFor: 0, byWeek: {},
   }));
   for (const w of poWeeks) {
@@ -237,12 +274,35 @@ function buildBracket(members, poWeeks, pool) {
       t.byWeek[w.week] = { points: r.points, roto };
     }
   }
+  if (!poWeeks.length) {
+    // Nothing played: everyone is 0-0, so the honest order is the seed order.
+    rows.sort((a, b) => a.seed - b.seed);
+    rows.forEach(r => { r.rank = null; r.status = 'alive'; });
+    return rows;
+  }
   const rotos = rows.map(r => r.roto);
   for (const r of rows) {
     r.rank = rankDesc(r.roto, rotos)
       + rows.filter(x => x.roto === r.roto && x.pointsFor > r.pointsFor).length;
   }
-  return rows.sort((a, b) => a.rank - b.rank);
+  rows.sort((a, b) => a.rank - b.rank);
+
+  const N = rows.length;
+  const best = r => r.roto + remaining * N;
+  const worst = r => r.roto + remaining * 1;
+  for (const r of rows) {
+    const others = rows.filter(x => x !== r);
+    // The team that would sit in the last paid place if r were not there.
+    const othersByWorst = others.map(worst).sort((a, b) => b - a);
+    const cutWorst = othersByWorst[paidPlaces - 1] ?? -Infinity;
+    const othersByBest = others.map(best).sort((a, b) => b - a);
+    if (remaining === 0) r.status = r.rank <= paidPlaces ? 'paid' : 'out';
+    else if (worst(r) > (othersByBest[0] ?? -Infinity)) r.status = 'clinched_first';
+    else if (worst(r) > (othersByBest[paidPlaces - 1] ?? -Infinity)) r.status = 'clinched_money';
+    else if (best(r) >= cutWorst) r.status = 'alive';
+    else r.status = 'eliminated';
+  }
+  return rows;
 }
 
 function nextWeekNumber(weeks, regStart, poEnd) {

@@ -99,6 +99,49 @@ flagging it on the site as needing a ruling. You then record what actually happe
 
 ---
 
+## Regular season → playoffs
+
+Nothing to do by hand. The build reads the phase from what has been ingested:
+
+| Phase | When | Site | Standings email |
+|---|---|---|---|
+| `regular` | Weeks 1–13 | Standings, bubble watch, cut line | Week recap + standings |
+| `seeded` | Week 14 ingested | Brackets lead, seeded at 0–0; regular season marked **Final** | **"Regular season final"**: champion, final table with the cut, both brackets, how playoff scoring works |
+| `playoffs` | Weeks 15–17 | Brackets with per-week roto and *alive / in the money / out* math | Championship + Toilet Bowl tables, no weekly cash |
+| `complete` | Week 18 ingested | Final brackets, "Final Payouts" | Champion + every dollar banked |
+
+`node scripts/test-phases.mjs` replays a fake Weeks 14–18 in a scratch copy and fails if any
+regular-season leftover ("$0", "playoff cut sits", "last playoff spot"…) reaches a playoff page or
+email. **It runs on every deploy**, next to the engine check.
+
+Open question, not decided in code: a missed lineup in the playoffs takes the **whole league's** low
+score, same as the regular season. If it should be the bracket's low, that is a one-line change.
+
+## Lock times and reminders
+
+Each week is anchored to its own Thursday (`schedule.weekOneThursday` + 7 days per week), and
+`schedule.lockOverrides` holds any week that differs:
+
+```jsonc
+"lockOverrides": { "16": "Wednesday 7:15 PM CT", "18": "Saturday 3:30 PM CT" }
+```
+
+A week set to `null` (Week 18 ships that way: no Thursday game) **holds its reminders** until a real
+time is filled in — no reminder ever guesses. Reminder wording ("tonight", "tomorrow", "Saturday",
+"last call") is computed from the real lock, not from which slot fired.
+
+**Reminders are fired from this Mac.** GitHub's cron ran 12–14 hours late in December 2026, so
+`scripts/install-reminders.sh` installs a launchd agent that dispatches the workflow at
+Wed 4:30pm, Thu 8:30am, Thu 3:30pm and Sat 8:30am Central. The crons in `emails.yml` remain as a
+backstop; `--once` stops doubles and anything past lock is refused.
+
+```bash
+./scripts/install-reminders.sh --status
+scripts/fire-reminder.sh --test     # dispatches a dry run: proves the plumbing, sends nothing
+```
+
+---
+
 ## Payouts — $4,250 across 17 teams
 
 Derived from the 21-team/$5,250 structure. 43.75% of 17 = 7.44, so **7 make the Championship

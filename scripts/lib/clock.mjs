@@ -82,3 +82,50 @@ export function untilPhrase(ms) {
   const label = Number.isInteger(rounded) ? String(rounded) : String(rounded);
   return `about ${label} hour${rounded === 1 ? '' : 's'}`;
 }
+
+/**
+ * The lock instant for ONE specific NFL week, not "the next Thursday".
+ *
+ * nextLock() only knows a weekday, so it cannot tell Week 14's Thursday from
+ * Week 15's, and it cannot express a week with no Thursday game at all (Week
+ * 18). This anchors every week to its own Thursday - weekOneThursday + 7(N-1) -
+ * and then reads that week's lock string (schedule.lockOverrides[N], else
+ * schedule.lockTime) as a weekday + time inside that week's Tue..Mon span.
+ *
+ * Returns { at: Date, label: string } or null if the config cannot say.
+ */
+export function lockForWeek(schedule, week, tz = 'America/Chicago') {
+  if (!week || !schedule?.weekOneThursday) return null;
+  const ov = schedule.lockOverrides || {};
+  // An explicit null means "this week is known to differ and nobody has said
+  // how yet" - Week 18 has no Thursday game. Say unknown; never guess.
+  if (String(week) in ov && !ov[String(week)]) return { at: null, label: null, unknown: true };
+  const label = ov[String(week)] || schedule.lockTime;
+  const m = /^\s*(\w+)\s+(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(String(label || ''));
+  if (!m) return null;
+  const targetDay = DAYS.indexOf(m[1].toLowerCase());
+  if (targetDay < 0) return null;
+  let hour = Number(m[2]) % 12;
+  if (/pm/i.test(m[4])) hour += 12;
+  const minute = Number(m[3]);
+
+  const [y, mo, d] = schedule.weekOneThursday.split('-').map(Number);
+  const thursdayUTC = Date.UTC(y, mo - 1, d) + (week - 1) * 7 * 86400000;
+  // Thursday is weekday 4; the week runs Tuesday (-2) to Monday (+4).
+  const offset = ((targetDay - 4 + 7 + 2) % 7) - 2;
+  const day = new Date(thursdayUTC + offset * 86400000);
+  const at = zonedToInstant({
+    year: day.getUTCFullYear(), month: day.getUTCMonth() + 1, day: day.getUTCDate(), hour, minute,
+  }, tz);
+  return { at, label };
+}
+
+/** "tonight", "today", "tomorrow" or the weekday name, as seen from `now` in `tz`. */
+export function dayWord(at, now = new Date(), tz = 'America/Chicago') {
+  const a = tzParts(at, tz), n = tzParts(now, tz);
+  const dayNum = p => Date.UTC(p.year, p.month - 1, p.day) / 86400000;
+  const diff = dayNum(a) - dayNum(n);
+  if (diff === 0) return a.hour >= 17 ? 'tonight' : 'today';
+  if (diff === 1) return 'tomorrow';
+  return DAYS[a.weekday][0].toUpperCase() + DAYS[a.weekday].slice(1);
+}

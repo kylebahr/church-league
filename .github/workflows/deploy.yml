@@ -29,6 +29,12 @@ jobs:
       - name: Verify scoring engine
         run: node scripts/validate-engine.mjs
 
+      # The playoffs run four weeks a year, so they are replayed on every
+      # deploy: a fake Weeks 14-18 in a scratch copy, every page and email
+      # checked for regular-season leftovers ("$0", "playoff cut", ...).
+      - name: Verify regular season -> playoffs -> champion
+        run: node scripts/test-phases.mjs
+
       - name: Build site
         env:
           # Only the COUNT is used, to decide whether the setup strip still has

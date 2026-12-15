@@ -3,6 +3,12 @@ name: League emails
 # Times are UTC because cron does not understand daylight saving, so the
 # Central times below shift by an hour when DST ends (1 Nov 2026, ~Week 9).
 #   14:00 UTC = 9am CDT / 8am CST
+#
+# THESE CRONS ARE NOW THE BACKSTOP. In Dec 2026 GitHub ran them 12-14 hours
+# late, so the on-time reminders are dispatched from Kyle's Mac by launchd
+# (scripts/install-reminders.sh -> workflow_dispatch, which starts at once).
+# The reminder's wording and its refuse-after-lock guard come from the week's
+# real lock time (schedule.lockOverrides in data/league.json), not the slot.
 #   22:00 UTC = 5pm CDT / 4pm CST
 #
 # Lineups lock Thursday 7:15 PM CT, so every reminder sits safely ahead of it:
@@ -60,7 +66,7 @@ on:
         required: false
         default: manual
         type: choice
-        options: [manual, wed-pm, thu-am, thu-pm]
+        options: [manual, wed-pm, thu-am, thu-pm, sat-am]
 
 permissions:
   contents: write
