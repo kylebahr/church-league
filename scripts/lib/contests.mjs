@@ -29,5 +29,5 @@ export function contestPlan({ league, contests, state, week }) {
     };
   };
   const avoid = Array.isArray(raw?.avoid) ? raw.avoid : [];
-  return { split: true, playoffs: side('playoffs'), toilet: side('toilet'), avoid, avoidNote: raw?.avoidNote || '', lobby: home };
+  return { split: true, playoffs: side('playoffs'), toilet: side('toilet'), avoid, lobby: home };
 }

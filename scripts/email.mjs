@@ -293,8 +293,7 @@ function contestBlock() {
   const stop = PLAN.avoid.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#c62828;border-radius:8px;margin:0 0 14px">
     <tr><td style="padding:14px;font-family:${FONT};color:#ffffff;font-size:13.5px;line-height:1.55">
       <div style="font-size:17px;font-weight:bold;line-height:1.3;margin:0 0 6px">Do not enter ${PLAN.avoid.map(a => `&ldquo;${esc(a)}&rdquo;`).join(' or ')}</div>
-      DraftKings creates it every week and may invite you to it. We can&rsquo;t delete it. It does not count, and a lineup there is scored as a missed lineup. ${esc(PLAN.avoidNote)}
-      <br><b>Already in it?</b> Enter your bracket&rsquo;s contest too, before lock. The same lineup is fine.
+      DraftKings creates it every week and may invite you to it. We can&rsquo;t delete it.
     </td></tr></table>` : '';
   return `${stop}<div style="color:${C.text};font-size:18px;font-weight:bold;margin:0 0 6px">${linked ? 'Tap your name. It opens your contest.' : 'Find your name. Enter only that contest.'}</div>
     <div style="color:${C.body};font-size:13.5px;line-height:1.55;margin:0 0 12px">

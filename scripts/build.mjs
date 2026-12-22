@@ -150,8 +150,7 @@ function contestPanel() {
     note: lock,
     head: whoami(league.members),
     body: `${PLAN.avoid.length ? `<div class="ct-stop"><b>Do not enter ${PLAN.avoid.map(a => `&ldquo;${esc(a)}&rdquo;`).join(' or ')}</b>
-        <p>DraftKings creates it every week and may invite you to it. We can&rsquo;t delete it. It does not count, and a lineup there is scored as a missed lineup. ${esc(PLAN.avoidNote)}</p>
-        <p><strong>Already in it?</strong> Enter your bracket&rsquo;s contest too, before lock. The same lineup is fine.</p></div>` : ''}
+        <p>DraftKings creates it every week and may invite you to it. We can&rsquo;t delete it.</p></div>` : ''}
       <div class="grid-2" style="gap:26px">${side(PLAN.playoffs)}${side(PLAN.toilet)}</div>`,
   })}</div>`;
 }
@@ -577,6 +576,7 @@ function statusPill(r, w) {
     return `<span class="pill pill-win">Won the ${r.bracket === 'playoffs' ? 'Championship' : 'Toilet Bowl'} week</span>`;
   }
   switch (r.status) {
+    case 'wrong_contest': return `<span class="pill pill-late">Wrong contest &mdash; counted</span>`;
     case 'late_free': return `<span class="pill pill-late">Late &mdash; free pass #${r.offenseNo}</span>`;
     case 'late_paid': return `<span class="pill pill-late">Late &mdash; paid ${money(r.fine)}</span>`;
     case 'league_low': return `<span class="pill pill-miss">No lineup &mdash; ${esc(r.lowLabel || 'league low')}</span>`;

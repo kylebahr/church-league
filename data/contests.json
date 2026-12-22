@@ -25,8 +25,7 @@
       },
       "avoid": [
         "Regular Season by Annihilus #16"
-      ],
-      "avoidNote": "Four teams entered the wrong one in Week 15."
+      ]
     }
   },
   "_README": "Weekly DraftKings contest links. Paste each week's link here (or pass --link to ingest.sh and it lands here automatically). Emails fall back to the league home page when a week is missing. Split playoff weeks: {\"playoffs\":{\"url\",\"name\"},\"toilet\":{\"url\",\"name\"},\"avoid\":[contest names nobody should enter]}. name must match DraftKings exactly; url can be null (buttons then open the league lobby)."

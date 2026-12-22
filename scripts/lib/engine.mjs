@@ -114,13 +114,17 @@ export function computeSeason({ league, overrides, payouts, dataDir }) {
       const entered = !!entry;
       let points, status, fine = 0, note = ov?.note || '';
 
-      if (!entered) offenseCount.set(m.username, offenseCount.get(m.username) + 1);
-      const offenseNo = entered ? null : offenseCount.get(m.username);
+      // Entered, but in the wrong DK contest, and let off: not a missed lineup.
+      const letOff = ov?.ruling === 'wrong_contest';
+      if (!entered && !letOff) offenseCount.set(m.username, offenseCount.get(m.username) + 1);
+      const offenseNo = entered || letOff ? null : offenseCount.get(m.username);
 
       if (ov) {
         switch (ov.ruling) {
           case 'late_lineup':
             points = req(ov, week, m, 'late_lineup'); status = 'late_free'; break;
+          case 'wrong_contest':
+            points = req(ov, week, m, 'wrong_contest'); status = 'wrong_contest'; break;
           case 'fine_paid':
             points = req(ov, week, m, 'fine_paid'); status = 'late_paid';
             fine = league.penalty.subsequentFine; break;
@@ -257,7 +261,7 @@ function buildStandings(members, weeks) {
       best: mine.length ? r2(Math.max(...mine.map(r => r.points))) : 0,
       worst: mine.length ? r2(Math.min(...mine.map(r => r.points))) : 0,
       avg: mine.length ? r2(mine.reduce((a, r) => a + r.points, 0) / mine.length) : 0,
-      misses: mine.filter(r => !r.entered).length,
+      misses: mine.filter(r => !r.entered && r.status !== 'wrong_contest').length,
       fines: mine.reduce((a, r) => a + r.fine, 0),
       byWeek: Object.fromEntries(weeks.map((w, i) => [w.week, {
         points: mine[i]?.points ?? null, roto: mine[i]?.roto ?? null,

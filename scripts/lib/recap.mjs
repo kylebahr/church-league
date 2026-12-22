@@ -81,7 +81,7 @@ export function buildRecap({ state, week, analysis, ledger }) {
   P.push(`${pick(floorLines, seed)} League average was ${week.leagueAvg}, and ${rows.filter(r => r.points > week.leagueAvg).length} of ${rows.length} cleared it.`);
 
   // --- missed lineups
-  const missed = rows.filter(r => !r.entered);
+  const missed = rows.filter(r => !r.entered && r.status !== 'wrong_contest');
   if (missed.length) {
     const bits = missed.map(r => {
       if (r.status === 'late_free') return `${r.username} (offense #${r.offenseNo}, free pass used)`;

@@ -93,6 +93,7 @@ flagging it on the site as needing a ruling. You then record what actually happe
 | ruling | effect |
 |---|---|
 | `late_lineup` | Late lineup counts, no fine. Use for a 1st offense. Needs `points`. |
+| `wrong_contest` | Entered the wrong DK contest and let off. Score counts, no offense logged. Needs `points`. |
 | `fine_paid` | Late lineup counts, $25 added to their ledger. Needs `points`. |
 | `league_low` | Force the week's lowest score. Already the automatic default. |
 | `score` | Set any score manually. Needs `points`. |

@@ -91,7 +91,7 @@ export function buildFacts({ state, week, dataDir }) {
     leveragePlays: analysis.leverage.slice(0, 5).map(p => ({ player: p.player, fpts: p.fpts, ownedPct: r2(p.drafted * 100) })),
     busts: analysis.busts.filter(b => b.drafted >= 0.25).slice(0, 4).map(p => ({ player: p.player, fpts: p.fpts, ownedPct: r2(p.drafted * 100), startedBy: p.ownedBy })),
     bestPossibleLineup: { total: f2(analysis.best.total), leftOnTable: f2(analysis.best.total - week.leagueHigh) },
-    missedLineups: week.rows.filter(r => !r.entered).map(r => ({ username: r.username, offense: r.offenseNo, status: r.status, scoredAs: f2(r.points) })),
+    missedLineups: week.rows.filter(r => !r.entered && r.status !== 'wrong_contest').map(r => ({ username: r.username, offense: r.offenseNo, status: r.status, scoredAs: f2(r.points) })),
     standings: !week.isPlayoff ? standings.map(s => ({
       rank: s.rank, username: s.username, roto: s.roto, pointsFor: f2(s.pointsFor), weeklyWins: s.weeklyWins,
       movement: s.movement, prevRank: s.prevRank,
