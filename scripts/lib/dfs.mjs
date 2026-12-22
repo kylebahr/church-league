@@ -54,7 +54,7 @@ export function analyzeWeek(week) {
   const median = scored.length ? scored[Math.floor(scored.length / 2)] : 0;
   const busts = players
     .filter(p => p.drafted >= 0.2 && p.fpts < median)
-    .map(p => ({ ...p, ownedBy: Math.round(p.drafted * week.rows.length), median: r2(median) }))
+    .map(p => ({ ...p, ownedBy: Math.round(p.drafted * entered.length), median: r2(median) }))
     .sort((a, b) => (a.fpts - b.fpts) || (b.drafted - a.drafted))
     .slice(0, 10);
 
