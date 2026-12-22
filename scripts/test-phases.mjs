@@ -124,9 +124,13 @@ console.log(`\nWeek ${PO_START} again - one no-show in each bracket`);
 {
   // Ruling 2026-12-14: a playoff no-show takes the low of THEIR bracket.
   const data0 = JSON.parse(read('site/data.json'));
-  const champ = data0.state.playoffPool.at(-1), toilet = data0.state.toiletPool.at(-1);
   const f = path.join(weeksDir, `${league.season}-w${String(PO_START).padStart(2, '0')}.csv`);
   const lines = fs.readFileSync(f, 'utf8').split('\n');
+  // Lowest seed in each bracket that is actually in the export: a real week can
+  // already have a no-show (Week 15, 2026: SHEENING61), who cannot be removed again.
+  const inFile = new Set(lines.map(l => l.split(',')[2]?.toLowerCase()).filter(Boolean));
+  const lastIn = pool => pool.filter(u => inFile.has(u.toLowerCase())).at(-1);
+  const champ = lastIn(data0.state.playoffPool), toilet = lastIn(data0.state.toiletPool);
   // Blank the entry half of the row (DK puts the player table on the same
   // lines), which is exactly how a no-show looks: absent from the entries.
   const drop = u => {
