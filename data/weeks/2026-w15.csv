@@ -1,0 +1,64 @@
+Rank,EntryId,EntryName,TimeRemaining,Points,Lineup,,Player,Roster Position,%Drafted,FPTS
+1,5378812903,Annihilus,0,203.84,DST Texans  FLEX Blake Corum QB Josh Allen RB Josh Jacobs RB Sean Tucker TE Tommy Tremble WR Ja'Marr Chase WR Tetairoa McMillan WR Konata Mumpfield,,Ja'Marr Chase,WR,60.00%,30.1
+2,5380519003,HaHa2108,0,175.8,DST Browns  FLEX Tommy Tremble QB Jordan Love RB Blake Corum RB Sean Tucker TE Mason Taylor WR Ja'Marr Chase WR Justin Jefferson WR Christian Watson,,Sean Tucker,RB,53.33%,21.3
+3,5379400151,Bobby_the_Butcher,0,163.8,DST Seahawks  FLEX Sean Tucker QB Jordan Love RB Jonathan Taylor RB Blake Corum TE Tommy Tremble WR Tee Higgins WR KC Concepcion Jr. WR Khalil Shakir,,Tommy Tremble,TE,46.67%,17
+4,5378849044,askfarwell,0,160.59999,DST Texans  FLEX Pat Bryant QB Bryce Young RB Kyren Williams RB Sean Tucker TE Tommy Tremble WR Ja'Marr Chase WR Justin Jefferson WR Drake London,,Drake London,WR,40.00%,0
+5,5378845319,Marauder94,0,158.54,DST Falcons  FLEX Sean Tucker QB Josh Allen RB James Cook III RB Jonathan Taylor TE Cade Otton WR Carnell Tate WR DJ Moore WR Khalil Shakir,,Jordan Love,QB,40.00%,27.3
+6,5381453236,urfullofBS23,0,156.68,DST Texans  FLEX Sean Tucker QB Baker Mayfield RB James Cook III RB Jonathan Taylor TE Cade Otton WR Ja'Marr Chase WR Tetairoa McMillan WR Khalil Shakir,,Justin Jefferson,WR,33.33%,19.4
+7,5378920357,Yolander,0,153.7,DST Jets  FLEX Jaylen Wright QB Anthony Richardson Sr. RB Chuba Hubbard RB Jacory Croskey-Merritt TE Hunter Henry WR Ja'Marr Chase WR Rome Odunze WR Khalil Shakir,,Blake Corum,RB,26.67%,26.4
+8,5378908516,Zste2311,0,150.88,DST Eagles  FLEX Blake Corum QB Joe Burrow RB Josh Jacobs RB Sean Tucker TE Tommy Tremble WR Ja'Marr Chase WR Drake London WR Harrison Wallace III,,Cade Otton,TE,26.67%,5.2
+9,5378910329,landoflakes,0,148.6,DST Steelers  FLEX Drake London QB Anthony Richardson Sr. RB Justice Hill RB Sean Tucker TE Tommy Tremble WR Ja'Marr Chase WR Justin Jefferson WR Chris Olave,,James Cook III,RB,26.67%,14.5
+10,5380570796,Scheele,0,145.6,DST Colts  FLEX Jaxon Smith-Njigba QB Jordan Love RB Blake Corum RB Sean Tucker TE T.J. Hockenson WR Matthew Golden WR Konata Mumpfield WR Kalif Raymond,,Jonathan Taylor,RB,26.67%,9.6
+11,5378990202,MKE_AL,0,144.1,DST Browns  FLEX Gunnar Helm QB Jordan Love RB James Cook III RB Sean Tucker TE Tommy Tremble WR Justin Jefferson WR Matthew Golden WR Christian Watson,,Khalil Shakir,WR,26.67%,28
+12,5381358927,SaquenDeezNuts,0,129.86,DST Patriots  FLEX Sean Tucker QB Cam Ward RB Blake Corum RB Dylan Sampson TE Mason Taylor WR Ja'Marr Chase WR Matthew Golden WR Drake London,,Sean Tucker,FLEX,26.67%,21.3
+13,5380106363,thom53,0,118.49999,DST Browns  FLEX RJ Harvey QB Jordan Love RB Chuba Hubbard RB Jonah Coleman TE Cade Otton WR Carnell Tate WR Drake London WR Elic Ayomanor,,Texans,DST,26.67%,4
+14,5379795633,GreenWeezy,0,110.48,DST Seahawks  FLEX Jacory Croskey-Merritt QB Baker Mayfield RB Tyler Allgeier RB Sean Tucker TE Tommy Tremble WR Ja'Marr Chase WR Justin Jefferson WR Drake London,,Browns,DST,20.00%,3
+15,5381647773,bill.reineking,0,103.6,DST Texans  FLEX Ja'Marr Chase QB Jordan Love RB James Cook III RB Jonathan Taylor TE Cade Otton WR Drake London WR Josh Downs WR Keon Coleman,,Matthew Golden,WR,20.00%,8.4
+,,,,,,,Anthony Richardson Sr.,QB,13.33%,16.4
+,,,,,,,Baker Mayfield,QB,13.33%,6.88
+,,,,,,,Blake Corum,FLEX,13.33%,26.4
+,,,,,,,Carnell Tate,WR,13.33%,5.1
+,,,,,,,Christian Watson,WR,13.33%,17.6
+,,,,,,,Chuba Hubbard,RB,13.33%,29
+,,,,,,,Josh Allen,QB,13.33%,33.54
+,,,,,,,Josh Jacobs,RB,13.33%,17.5
+,,,,,,,Konata Mumpfield,WR,13.33%,16.9
+,,,,,,,Mason Taylor,TE,13.33%,13.7
+,,,,,,,Seahawks,DST,13.33%,7
+,,,,,,,Tetairoa McMillan,WR,13.33%,37.1
+,,,,,,,Bryce Young,QB,6.67%,33.5
+,,,,,,,Cam Ward,QB,6.67%,18.76
+,,,,,,,Chris Olave,WR,6.67%,22.4
+,,,,,,,Colts,DST,6.67%,5
+,,,,,,,DJ Moore,WR,6.67%,32.3
+,,,,,,,Drake London,FLEX,6.67%,0
+,,,,,,,Dylan Sampson,RB,6.67%,8.2
+,,,,,,,Eagles,DST,6.67%,2
+,,,,,,,Elic Ayomanor,WR,6.67%,19
+,,,,,,,Falcons,DST,6.67%,9
+,,,,,,,Gunnar Helm,FLEX,6.67%,15.6
+,,,,,,,Harrison Wallace III,WR,6.67%,19.4
+,,,,,,,Hunter Henry,TE,6.67%,15
+,,,,,,,Ja'Marr Chase,FLEX,6.67%,30.1
+,,,,,,,Jacory Croskey-Merritt,RB,6.67%,2.4
+,,,,,,,Jacory Croskey-Merritt,FLEX,6.67%,2.4
+,,,,,,,Jaxon Smith-Njigba,FLEX,6.67%,17.5
+,,,,,,,Jaylen Wright,FLEX,6.67%,3.6
+,,,,,,,Jets,DST,6.67%,11
+,,,,,,,Joe Burrow,QB,6.67%,17.18
+,,,,,,,Jonah Coleman,RB,6.67%,18.2
+,,,,,,,Josh Downs,WR,6.67%,1.6
+,,,,,,,Justice Hill,RB,6.67%,13
+,,,,,,,Kalif Raymond,WR,6.67%,7.6
+,,,,,,,KC Concepcion Jr.,WR,6.67%,5.6
+,,,,,,,Keon Coleman,WR,6.67%,11.3
+,,,,,,,Kyren Williams,RB,6.67%,13.9
+,,,,,,,Pat Bryant,FLEX,6.67%,21.4
+,,,,,,,Patriots,DST,6.67%,3
+,,,,,,,RJ Harvey,FLEX,6.67%,11.7
+,,,,,,,Rome Odunze,WR,6.67%,18.2
+,,,,,,,Steelers,DST,6.67%,9
+,,,,,,,T.J. Hockenson,TE,6.67%,15.2
+,,,,,,,Tee Higgins,WR,6.67%,21.6
+,,,,,,,Tommy Tremble,FLEX,6.67%,17
+,,,,,,,Tyler Allgeier,RB,6.67%,6.4
