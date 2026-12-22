@@ -78,7 +78,10 @@ ${extraHead}
   <nav class="nav">
     ${NAV.map(([href, label]) =>
       `<a href="${href}"${tabFor(page) === href ? ' aria-current="page"' : ''}>${label}</a>`).join('\n    ')}
-    <a class="nav-cta" href="${esc(league.links.leagueHome)}" target="_blank" rel="noopener">DK League &#8599;</a>
+    ${/* In a split playoff week the DK lobby is the trap: the auto-created regular-season contest is in it. */
+      state.brackets && state.nextWeek && league.schedule.playoffContests === 'split'
+        ? `<a class="nav-cta" href="index.html#your-contest">Enter Week ${state.nextWeek}</a>`
+        : `<a class="nav-cta" href="${esc(league.links.leagueHome)}" target="_blank" rel="noopener">DK League &#8599;</a>`}
   </nav>
 </div></header>
 ${band}

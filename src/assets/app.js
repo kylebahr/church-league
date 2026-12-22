@@ -13,6 +13,17 @@
     for (var i = 0; i < rows.length; i++) {
       rows[i].classList.toggle('me', !!me && rows[i].getAttribute('data-team') === me);
     }
+    // Contest box: light up your own name and bracket, fade the other one.
+    var sides = document.querySelectorAll('[data-contest-side]');
+    for (var c = 0; c < sides.length; c++) {
+      var names = sides[c].querySelectorAll('[data-team]'), mine = false;
+      for (var n = 0; n < names.length; n++) {
+        var hit = !!me && names[n].getAttribute('data-team') === me;
+        names[n].classList.toggle('me', hit);
+        if (hit) mine = true;
+      }
+      sides[c].classList.toggle('not-mine', !!me && !mine);
+    }
     var sel = document.querySelectorAll('#whoami');
     for (var j = 0; j < sel.length; j++) sel[j].value = me;
     var notes = document.querySelectorAll('#whoami-note');
