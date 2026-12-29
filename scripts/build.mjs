@@ -11,7 +11,6 @@ import { analyzeWeek, analyzeSeason } from './lib/dfs.mjs';
 import { buildRecap, recapHeadline, writtenFor } from './lib/recap.mjs';
 import { rotoRace, barList } from './lib/chart.mjs';
 import { contestPlan } from './lib/contests.mjs';
-import { lockForWeek } from './lib/clock.mjs';
 import {
   layout, hero, stat, stats, strip, panel, sheet, esc, money, moneyCell, num,
   movementCell, whoami, empty, perfMark,
@@ -51,7 +50,7 @@ const write = (f, html) => fs.writeFileSync(path.join(OUT, f), html);
 const cutN = league.schedule.playoffTeams;
 // Which contest(s) next week uses: one for everyone, or one per playoff bracket.
 const PLAN = state.nextWeek ? contestPlan({ league, contests, state, week: state.nextWeek }) : null;
-const enterHref = s => esc(s.url);
+const LINKED = !!(PLAN?.split && PLAN.playoffs.haveLink && PLAN.toilet.haveLink);
 
 /* ------------------------------------------------------------------ banners */
 
@@ -131,34 +130,6 @@ const STATUS_PILL = {
   out: '<span class="pill pill-tb">&mdash;</span>',
 };
 
-/** "Find your name, enter that contest" - the most important thing on the page in a split week. */
-function contestPanel() {
-  const accent = { playoffs: 'var(--green)', toilet: 'var(--orange)' };
-  const side = s => `<div class="ct-side" data-contest-side="${s.key}" style="--ct:${accent[s.key]}">
-      <div class="ct-k">${s.label} &middot; ${s.teams.length} teams</div>
-      <div class="ct-names">${s.teams.map(u => s.haveLink
-        ? `<a data-team="${esc(u)}" href="${enterHref(s)}" target="_blank" rel="noopener">${esc(u)}</a>`
-        : `<b data-team="${esc(u)}">${esc(u)}</b>`).join(' ')}</div>
-      <div class="ct-lbl">${s.haveLink ? 'The contest DraftKings opens must be called' : 'Your contest is called'}</div>
-      <div class="ct-name">${esc(s.name || `the ${s.label} contest`)}</div>
-      <a class="btn btn-primary" href="${enterHref(s)}" target="_blank" rel="noopener">${s.haveLink ? `Enter the ${s.label} contest` : 'Open the league lobby'}</a>
-    </div>`;
-  const lock = lockLine();
-  const linked = PLAN.playoffs.haveLink && PLAN.toilet.haveLink;
-  return `<div id="your-contest">${panel({
-    title: `Week ${state.nextWeek}: ${linked ? 'tap your name to enter your contest' : 'find your name, enter only that contest'}`,
-    note: lock,
-    head: whoami(league.members),
-    body: `${PLAN.avoid.length ? `<div class="ct-stop"><b>Do not enter ${PLAN.avoid.map(a => `&ldquo;${esc(a)}&rdquo;`).join(' or ')}</b>
-        <p>DraftKings creates it every week and may invite you to it. We can&rsquo;t delete it.</p></div>` : ''}
-      <div class="grid-2" style="gap:26px">${side(PLAN.playoffs)}${side(PLAN.toilet)}</div>`,
-  })}</div>`;
-}
-function lockLine() {
-  const L = lockForWeek(league.schedule, state.nextWeek);
-  return L?.label ? `locks ${esc(L.label)}` : '';
-}
-
 /** Both brackets, side by side. Before Week 15 they are the seedings at 0-0. */
 function bracketPanels() {
   const B = state.brackets;
@@ -225,16 +196,16 @@ function pageIndex() {
     buttons: [
       !state.nextWeek
         ? `<a class="btn btn-primary" href="money.html">Final Payouts</a>`
-        : PLAN?.split
-          ? `<a class="btn btn-primary" href="#your-contest">Which Week ${state.nextWeek} contest is mine?</a>`
-          : `<a class="btn btn-primary" href="${esc(PLAN?.url || league.links.leagueHome)}" target="_blank" rel="noopener">Enter Week ${state.nextWeek} Contest</a>`,
+        : LINKED
+          ? [PLAN.playoffs, PLAN.toilet].map(c =>
+              `<a class="btn btn-primary" href="${esc(c.url)}" target="_blank" rel="noopener">Enter ${c.label}</a>`).join('\n')
+          : `<a class="btn btn-primary" href="${esc(PLAN?.split ? PLAN.lobby : PLAN?.url || league.links.leagueHome)}" target="_blank" rel="noopener">Enter Week ${state.nextWeek} Contest</a>`,
       state.lastWeek
         ? `<a class="btn btn-ghost" href="${wkFile(state.lastWeek)}">Full Week ${state.lastWeek} Results</a>`
         : `<a class="btn btn-ghost" href="money.html">See the Money</a>`,
     ],
   });
-  // Split playoff week: which contest to enter comes before everything else.
-  const body = [PLAN?.split ? contestPanel() : '', warnings()];
+  const body = [warnings()];
 
   if (!state.weeks.length) {
     body.push(panel({ title: 'Waiting on Week 1', body: empty('No contest data yet', 'Drop a DraftKings CSV export into data/weeks/ and rebuild.') }));

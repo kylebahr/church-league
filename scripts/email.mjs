@@ -260,46 +260,21 @@ const lockSentence = () => !NEXT_LOCK ? 'Lineups lock at the first kickoff.'
   : NEXT_LOCK.unknown ? `The Week ${nextWeek} lock time is not confirmed yet &mdash; there is no Thursday game, so watch for the reminder.`
   : `Lineups lock <b style="color:${C.text}">${esc(NEXT_LOCK.label)}</b>.`;
 
-/**
- * The "which contest do I enter" block. In a split playoff week it is the most
- * important thing in the email: every team is listed under its own contest,
- * by the contest's exact DraftKings name, with its own button.
- */
+/** How to enter next week: one button, or one per bracket in a split playoff week. */
 function contestBlock() {
   if (!PLAN) return '';
   if (!PLAN.split) {
     return `${haveSpecificLink ? '' : `<div style="color:${C.dim};font-size:12.5px;margin:0 0 12px">This links to the league page &mdash; the Week ${nextWeek} contest is at the top.</div>`}
       ${button(contestLink, `Enter Week ${nextWeek}`)}`;
   }
-  const accent = { playoffs: '#1f7a12', toilet: '#b84a10' };
-  // Every name is its own button to the right contest, so nobody has to work out
-  // which bracket they are in or go through the DraftKings lobby (where the
-  // auto-created regular-season contest sits next to the real ones).
-  const nameCells = s => {
-    const cell = u => u ? `<td width="50%" style="padding:3px"><a href="${esc(s.url)}" style="display:block;background:${accent[s.key]};border-radius:5px;padding:11px 6px;color:#ffffff;font-family:${FONT};font-size:13px;font-weight:bold;text-align:center;text-decoration:none">${esc(u)}</a></td>` : '<td width="50%"></td>';
-    const out = [];
-    for (let i = 0; i < s.teams.length; i += 2) out.push(`<tr>${cell(s.teams[i])}${cell(s.teams[i + 1])}</tr>`);
-    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 10px">${out.join('')}</table>`;
-  };
-  const side = s => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.sheet};border-radius:8px;border-left:6px solid ${accent[s.key]};margin:0 0 12px">
-    <tr><td style="padding:14px 12px 14px;font-family:${FONT}">
-      <div style="color:${accent[s.key]};font-size:11px;font-weight:bold;letter-spacing:.1em;text-transform:uppercase">${s.label} &middot; ${s.teams.length} teams</div>
-      ${s.haveLink ? nameCells(s) : `<div style="color:${C.sheetTx};font-size:14px;line-height:1.75;margin:6px 0 10px"><b>${s.teams.map(esc).join('</b> &middot; <b>')}</b></div>`}
-      <div style="color:#5e666e;font-size:12.5px;margin:0 0 4px">${s.haveLink ? 'The contest DraftKings opens must be called' : 'Your contest is called'}</div>
-      <div style="color:${C.sheetTx};font-size:15px;font-weight:bold;margin:0">${esc(s.name || `the ${s.label} contest`)}</div>
-      ${s.haveLink ? '' : `<div style="margin-top:12px">${button(s.url, 'Open the league lobby')}</div>`}
-    </td></tr></table>`;
-  const linked = PLAN.playoffs.haveLink && PLAN.toilet.haveLink;
-  const stop = PLAN.avoid.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#c62828;border-radius:8px;margin:0 0 14px">
-    <tr><td style="padding:14px;font-family:${FONT};color:#ffffff;font-size:13.5px;line-height:1.55">
-      <div style="font-size:17px;font-weight:bold;line-height:1.3;margin:0 0 6px">Do not enter ${PLAN.avoid.map(a => `&ldquo;${esc(a)}&rdquo;`).join(' or ')}</div>
-      DraftKings creates it every week and may invite you to it. We can&rsquo;t delete it.
-    </td></tr></table>` : '';
-  return `${stop}<div style="color:${C.text};font-size:18px;font-weight:bold;margin:0 0 6px">${linked ? 'Tap your name. It opens your contest.' : 'Find your name. Enter only that contest.'}</div>
-    <div style="color:${C.body};font-size:13.5px;line-height:1.55;margin:0 0 12px">
-      ${linked ? 'Ignore DraftKings&rsquo; own invites and the league lobby this week. Use these links.' : 'Each bracket has its own DraftKings contest.'}
-    </div>
-    ${side(PLAN.playoffs)}${side(PLAN.toilet)}`;
+  // Two plain buttons. The loud version (red warning, a button per name) was for
+  // the first split weeks; the league knows the drill now.
+  if (!(PLAN.playoffs.haveLink && PLAN.toilet.haveLink)) {
+    return `<div style="color:${C.dim};font-size:12.5px;margin:0 0 12px">Enter your bracket&rsquo;s contest.</div>
+      ${button(PLAN.lobby, 'Open the league lobby')}`;
+  }
+  const cell = (s, bg) => `<td width="50%" style="padding:0 4px"><a href="${esc(s.url)}" style="display:block;background:${bg};border-radius:5px;padding:13px 6px;color:#ffffff;font-family:${FONT};font-size:13px;font-weight:bold;letter-spacing:.04em;text-transform:uppercase;text-align:center;text-decoration:none">${s.label}</a></td>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${cell(PLAN.playoffs, '#1f7a12')}${cell(PLAN.toilet, '#b84a10')}</tr></table>`;
 }
 
 function nextCard(extra = '') {
@@ -433,20 +408,18 @@ function playoffEmail() {
       </div>
       <div style="margin-top:16px">${siteUrl ? button(siteUrl, done ? 'See the Final Standings' : 'See the Brackets') : ''}</div>
     `),
-    // Entering the right contest is the one thing this email must achieve, so it
-    // comes before the recap and the tables.
-    nextCard(),
     recapCard(`Week ${lastWeek.week} Recap`, recap),
     card(`${h(done ? 'Championship &mdash; Final' : 'Championship Bracket')}${bracketTable(B.playoffs, payouts.playoffs)}
       <div style="color:${C.dim};font-size:12px;margin-top:11px">Roto ranked inside the bracket, ${B.playoffs.length} down to 1 each week. Tiebreaker is points-for.</div>`),
     card(`${h(done ? 'Toilet Bowl &mdash; Final' : 'Toilet Bowl')}${bracketTable(B.toilet, payouts.toiletBowl)}`),
     moneyCard,
+    nextCard(),
   ].join('');
 
   return {
     subject: done
       ? `${lead.username} wins the Church League - final payouts inside`
-      : `Week ${lastWeek.week}: ${lead.username} leads the Championship - ${PLAN?.split ? `enter YOUR Week ${nextWeek} contest` : `Week ${nextWeek} is open`}`,
+      : `Week ${lastWeek.week}: ${lead.username} leads the Championship - Week ${nextWeek} is open`,
     html: shell(`Week ${lastWeek.week} results`, inner),
   };
 }
@@ -523,7 +496,7 @@ function reminderEmail() {
   ].join('');
 
   return {
-    subject: PLAN?.split ? `Enter YOUR bracket's contest${PLAN.avoid.length ? ', not "Regular Season"' : ''} - ${u.subject}` : u.subject,
+    subject: u.subject,
     html: shell(`Week ${nextWeek} reminder`, inner),
   };
 }

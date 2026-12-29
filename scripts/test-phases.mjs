@@ -72,23 +72,14 @@ console.log(`\nWeek ${REG_END} - the regular season closes`);
   absent(strip(email), ['make the Championship bracket', 'playoff cut sits'], 'email');
   const seeds = data.state.brackets.playoffs.length + data.state.brackets.toilet.length;
   check(seeds === league.members.length, `every team is in exactly one bracket (${seeds})`);
-  // Split playoff contests: every team must be told the right contest.
+  // Split playoff contests: one button per bracket, each to its own contest.
   if (S.playoffContests === 'split') {
     const C = JSON.parse(read('data/contests.json'))[league.season]?.[String(PO_START)];
-    const txt = strip(email);
-    const cName = C?.playoffs?.name, tName = C?.toilet?.name;
-    check(!!(cName && tName), `contests.json names both Week ${PO_START} contests`);
-    if (cName && tName) {
-      for (const [where, t] of [['email', txt], ['site', strip(index)]]) {
-        check(t.includes(cName) && t.includes(tName), `${where} shows both exact contest names`);
-        const a = t.search(/Championship \d+ teams/), b = a < 0 ? -1 : a + t.slice(a).search(/Toilet Bowl \d+ teams/);
-        check(a >= 0 && b > a, `${where} lists the Championship teams, then the Toilet Bowl teams`);
-        const champBlock = t.slice(a, b), toiletBlock = t.slice(b, b + 2000);
-        check(data.state.playoffPool.every(u => champBlock.includes(u)), `${where}: every Championship team listed under the Championship contest`);
-        check(!data.state.toiletPool.some(u => new RegExp(`\\b${u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(champBlock)), `${where}: no Toilet Bowl team listed under the Championship contest`);
-        check(data.state.toiletPool.every(u => toiletBlock.includes(u)), `${where}: every Toilet Bowl team listed under the Toilet Bowl contest`);
-        for (const a2 of C.avoid || []) check(t.includes(`Do not enter`) && t.includes(a2), `${where} warns off "${a2}"`);
-      }
+    for (const [where, html] of [['email', email], ['site', index]]) {
+      const labelFor = url => strip((html.split(`href="${url}"`)[1] || '').split('</a>')[0].replace(/^[^>]*>/, ''));
+      check(labelFor(C.playoffs.url).includes('Championship'), `${where}: Championship button opens the Championship contest`);
+      check(labelFor(C.toilet.url).includes('Toilet Bowl'), `${where}: Toilet Bowl button opens the Toilet Bowl contest`);
+      absent(strip(html), ['Do not enter', 'must be called'], where);
     }
   }
   const projected = data.ledger.rows.flatMap(r => r.projected).filter(p => /Playoffs|Toilet/.test(p.label));
@@ -202,6 +193,7 @@ console.log('\nWritten-recap checker');
   bad('a rounded score that is not in the data', d => { d.paragraphs[1] = `About ${Math.round(top.points) + 3} points.`; });
   bad('markup other than <b> and cash spans', d => { d.paragraphs[1] = '<a href="x">click</a>'; });
   bad('roasting someone not in the league', d => { d.roasted = ['nobody_here_123']; });
+  check(facts.seasonContext.every(c => c.weeksPlayed === st.weeks.length), 'season best/worst covers the whole season, playoffs included');
   bad('too few paragraphs', d => { d.paragraphs = d.paragraphs.slice(0, 2); });
 }
 

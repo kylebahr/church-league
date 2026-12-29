@@ -66,7 +66,7 @@ export function buildFacts({ state, week, dataDir }) {
     // the sheet instead of guessed. (The first Week 14 draft was rejected for
     // exactly that claim.)
     seasonContext: week.rows.map(r => {
-      const hist = state.weeks.slice(0, idx + 1).filter(w => w.isRegular === week.isRegular || !week.isPlayoff)
+      const hist = state.weeks.slice(0, idx + 1)
         .map(w => ({ week: w.week, points: w.rows.find(x => x.username === r.username)?.points })).filter(x => x.points != null);
       const best = hist.reduce((a, b) => (b.points > a.points ? b : a), hist[0]);
       const worst = hist.reduce((a, b) => (b.points < a.points ? b : a), hist[0]);
@@ -78,6 +78,8 @@ export function buildFacts({ state, week, dataDir }) {
         seasonWorst: { points: f2(worst.points), week: worst.week },
         thisWeekIsSeasonBest: best.week === week.week, thisWeekIsSeasonWorst: worst.week === week.week,
         weeksPlayed: hist.length,
+        // Most recent first, this week included - for slumps and streaks.
+        lastFourWeeks: hist.slice(-4).reverse().map(x => ({ week: x.week, points: f2(x.points) })),
         ...(week.isPlayoff ? {} : {
           rank: s.rank, roto: s.roto,
           rotoBehindLeader: standings[0].roto - s.roto,
@@ -99,8 +101,8 @@ export function buildFacts({ state, week, dataDir }) {
     playoffCut: !week.isPlayoff ? { teams: league.schedule.playoffTeams, final: state.regComplete } : null,
     regularSeasonPayouts: state.regComplete ? payouts.regularSeason.places.map(p => ({ place: p.place, username: standings[p.place - 1].username, amount: `$${p.amount}` })) : null,
     brackets: brackets ? {
-      championship: brackets.playoffs.map(r => ({ rank: r.rank, seed: r.seed, username: r.username, roto: r.roto, points: f2(r.pointsFor), status: r.status })),
-      toiletBowl: brackets.toilet.map(r => ({ rank: r.rank, seed: r.seed, username: r.username, roto: r.roto, points: f2(r.pointsFor), status: r.status })),
+      championship: brackets.playoffs.map(r => ({ rank: r.rank, seed: r.seed, username: r.username, roto: r.roto, points: f2(r.pointsFor), byWeek: r.byWeek, status: r.status })),
+      toiletBowl: brackets.toilet.map(r => ({ rank: r.rank, seed: r.seed, username: r.username, roto: r.roto, points: f2(r.pointsFor), byWeek: r.byWeek, status: r.status })),
       payouts: { championship: payouts.playoffs.places.map(p => `$${p.amount}`), toiletBowl: payouts.toiletBowl.places.map(p => `$${p.amount}`) },
       weeksLeft: state.playoffWeeksTotal - state.playoffWeeksPlayed,
     } : null,

@@ -130,8 +130,8 @@ its own leaderboard. Each week, put both in `data/contests.json`:
         "avoid":    ["Regular Season by Annihilus #16"] }
 ```
 
-`name` must match DraftKings exactly - the site and every email print it next to the list of teams
-that should enter it. Monday: export **both** contests into `inbox/`. The watcher waits for the
+The site and every email show one button per bracket, opening `url`. Until both urls are set they fall
+back to the league lobby. Monday: export **both** contests into `inbox/`. The watcher waits for the
 second file, then `scripts/merge-week.mjs` merges them into one week (ownership recomputed over all
 17; a team in the wrong contest is still scored in its real bracket; a double entry keeps the
 team's own bracket) and notes anything odd in the commit and log. Both raw exports are kept in
